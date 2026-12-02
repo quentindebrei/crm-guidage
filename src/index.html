@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c1613">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="robots" content="noindex, nofollow">
+<title>CRM Destination Silure</title>
+<link rel="icon" href="__LOGO__">
+<style>
+__FONTS__
+__CSS__
+</style>
+__NUAGE__
+</head>
+<body>
+<div class="ambiance" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i><div class="rayons"></div></div>
+
+<div class="app">
+  <aside class="cote" aria-label="Navigation principale">
+    <a class="marque" href="#accueil"><img src="__LOGO__" alt="" width="46" height="46"><div><b>Destination Silure</b><small>Carnet de bord</small></div></a>
+    <nav class="nav">
+      <span class="nav-curseur" aria-hidden="true"></span>
+      <a href="#accueil" data-route="accueil">__I_accueil__Tableau de bord</a>
+      <a href="#tunnel" data-route="tunnel">__I_tunnel__Tunnel de vente<span class="pastille" data-pastille="tunnel" hidden></span></a>
+      <a href="#clients" data-route="clients">__I_clients__Clients</a>
+      <a href="#relances" data-route="relances">__I_relances__Relances<span class="pastille" data-pastille="relances" hidden></span></a>
+      <a href="#bons" data-route="bons">__I_cadeau__Bons cadeaux</a>
+      <a href="#progression" data-route="progression">__I_trophee__Progression</a>
+      <a href="#reglages" data-route="reglages">__I_reglages__Réglages</a>
+    </nav>
+    <div class="cote-pied">
+      <button type="button" class="btn btn--plein" data-act="demande"><span>__I_plus__Nouvelle demande</span></button>
+      <a class="niveau-mini" id="niveau-mini" href="#progression" aria-label="Ma progression"></a>
+    </div>
+  </aside>
+
+  <main class="principal">
+    <header class="barre">
+      <a class="marque" href="#accueil" aria-label="Tableau de bord"><img src="__LOGO__" alt="" width="38" height="38"><div></div></a>
+      <h1 id="titre">Tableau de bord</h1>
+      <button type="button" class="recherche" data-act="recherche" aria-label="Rechercher (⌘K)">__I_recherche__<span>Rechercher</span><kbd>⌘K</kbd></button>
+    </header>
+    <div id="vue" class="vue" aria-live="polite"></div>
+  </main>
+</div>
+
+<nav class="tabbar" aria-label="Navigation">
+  <span class="tab-curseur" aria-hidden="true"></span>
+  <a href="#accueil" data-route="accueil" data-tab>__I_accueil__Accueil</a>
+  <a href="#tunnel" data-route="tunnel" data-tab>__I_tunnel__Tunnel<span class="pastille" data-pastille="tunnel" hidden></span></a>
+  <a href="#clients" data-route="clients" data-tab>__I_clients__Clients</a>
+  <a href="#relances" data-route="relances" data-tab>__I_relances__Relances<span class="pastille" data-pastille="relances" hidden></span></a>
+  <button type="button" data-tab="plus" data-act="plus" aria-label="Plus">__I_points__Plus</button>
+</nav>
+<div class="feuille-plus" aria-label="Autres pages">
+  <a href="#" data-act="demande" onclick="return false">__I_plus__Nouvelle demande</a>
+  <a href="#bons" data-route="bons">__I_cadeau__Bons cadeaux</a>
+  <a href="#progression" data-route="progression">__I_trophee__Progression</a>
+  <a href="#reglages" data-route="reglages">__I_reglages__Réglages</a>
+</div>
+
+<div class="voile"></div>
+<aside class="volet" id="volet" aria-label="Fiche client"></aside>
+<div class="toasts" aria-live="polite"></div>
+
+<script>
+__JS__
+</script>
+</body>
+</html>
