@@ -2,7 +2,7 @@
 
 Carnet de bord de Jean-Christophe (guide de pêche du silure) : demandes, tunnel de vente, clients, relances, bons cadeaux.
 
-- **Application** : `index.html` (fichier unique, publié par GitHub Pages) — https://quentindebrei.github.io/crm-guidage/
+- **Application** : `index.html` (fichier unique, publié par GitHub Pages) — https://crm.guidage-silure.com (GitHub Pages, domaine personnalisé via le fichier CNAME)
 - **Données** : Supabase (région UE), projet `crm-destination-silure`. Aucune donnée client dans ce dépôt.
 - **Accès** : comptes créés dans Supabase › Authentication › Users, puis ajoutés à la table `membres`.
   Les inscriptions publiques sont désactivées.
@@ -11,6 +11,7 @@ Carnet de bord de Jean-Christophe (guide de pêche du silure) : demandes, tunnel
 - `src/` : sources (`js/01…99`, `style.css`, `index.html`, `assets/`) ; `python3 src/build.py` régénère `index.html`.
 - `config.json` : adresse du projet Supabase et **clé publique** (publishable). Jamais de clé secrète ici.
 - `supabase/001_init.sql` : tables, sécurité (RLS) et fonctions.
+- `supabase/002_activites.sql` : deux espaces (silure, carnassier), un carnet et un secret de dépôt par activité.
 
 ## Fonctionnement
 - Le carnet (tout l'état du CRM) est un document JSON versionné (`carnet`) : un appareil ne peut pas écraser
