@@ -5,7 +5,10 @@
    - recevoirDemandeSite(payload) est LE point d'entrée qu'appellera le connecteur
      (même forme que la demande enregistrée par l'extension destination-contact).
    ────────────────────────────────────────────────────────────── */
-const CLE = 'ds-crm-v1';
+/* Deux activités dans le même outil, chacune son carnet : guidage-silure et guidage-carnassier. */
+const ACTIVITES = { silure: { nom: 'Silure', entreprise: 'Guidage Silure', site: 'guidage-silure.com' }, carnassier: { nom: 'Carnassier', entreprise: 'Guidage Carnassier', site: 'guidage-carnassier.com' } };
+const ACTIVITE = (() => { try { const a = localStorage.getItem('ds-crm-activite'); return ACTIVITES[a] ? a : 'silure'; } catch (e) { return 'silure'; } })();
+const CLE = ACTIVITE === 'silure' ? 'ds-crm-v1' : 'ds-crm-v1-' + ACTIVITE;
 let S = null;
 /** Délais des relances automatiques, réglables dans Réglages (valeurs par défaut ci-dessous). */
 const DELAIS = { rappel: 1, relance: 4, reveil: 10, perdus: 6, sauvegarde: 7 };
@@ -15,7 +18,7 @@ function etatVierge() {
   return {
     version: 1,
     reglages: {
-      guide: 'Jean-Christophe', entreprise: 'Destination Silure', tel: '06 95 93 48 32',
+      guide: 'Jean-Christophe', entreprise: ACTIVITES[ACTIVITE].entreprise, tel: '06 95 93 48 32',
       tarifs: { solo: 250, duo: 180, groupe: 150, acc: 80 },
       objectifs: { ca: 4000, sorties: 12, avis: 8 },
       validiteBons: 12, conservationProspects: 36, delais: { ...DELAIS }

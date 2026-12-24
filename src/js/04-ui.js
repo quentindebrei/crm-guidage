@@ -26,7 +26,7 @@ function monter(r, entree) {
   vue.innerHTML = VUES[r].rendu();
   vue.classList.remove('sort');
   $('#titre').textContent = VUES[r].titre;
-  document.title = VUES[r].titre + ' · CRM Destination Silure';
+  document.title = VUES[r].titre + ' · CRM ' + ACTIVITES[ACTIVITE].entreprise;
   if (entree) {
     scrollTo(0, 0); vue.classList.remove('entre'); void vue.offsetWidth; vue.classList.add('entre');
     clearTimeout(vue._t); vue._t = setTimeout(() => vue.classList.remove('entre'), 1100);

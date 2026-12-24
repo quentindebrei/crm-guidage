@@ -35,7 +35,7 @@ async function pousser() {
   if (nuage.enCours) { nuage.enAttente = true; return; }
   nuage.enCours = true; nuage.enAttente = false;
   try {
-    const { data, error } = await sb.rpc('enregistrer_carnet', { p_donnees: S, p_version: nuage.version });
+    const { data, error } = await sb.rpc('enregistrer_carnet', { p_activite: ACTIVITE, p_donnees: S, p_version: nuage.version });
     if (error) throw error;
     if (data === -1) { await conflit(); return; }
     nuage.version = data; etatNuage('ok', 'Enregistré');
@@ -53,7 +53,7 @@ async function conflit() {
   etatNuage('erreur', 'Modifié ailleurs');
   const garder = await confirmer({ titre: 'Le carnet a changé sur un autre appareil', texte: 'Pendant que vous travailliez ici, une autre modification a été enregistrée (téléphone, autre ordinateur). « Garder cet appareil » remplace l’autre version par celle-ci ; « Annuler » recharge la version la plus récente.', ok: 'Garder cet appareil' });
   if (garder) {
-    const { data, error } = await sb.rpc('forcer_carnet', { p_donnees: S });
+    const { data, error } = await sb.rpc('forcer_carnet', { p_activite: ACTIVITE, p_donnees: S });
     if (!error) { nuage.version = data; etatNuage('ok', 'Enregistré'); return; }
   }
   await recharger(true);
@@ -61,7 +61,7 @@ async function conflit() {
 
 /** Relit le carnet en ligne s'il est plus récent que celui affiché. */
 async function recharger(forcer = false) {
-  const { data, error } = await sb.from('carnet').select('donnees, version').eq('id', 1).maybeSingle();
+  const { data, error } = await sb.from('carnet').select('donnees, version').eq('id', ACTIVITE).maybeSingle();
   if (error || !data) return false;
   if (forcer || data.version > nuage.version) {
     S = normaliser(data.donnees); nuage.version = data.version;
@@ -75,15 +75,37 @@ async function recharger(forcer = false) {
 /** Relève la boîte aux lettres du site et importe les nouveautés (sans doublon). */
 async function relever() {
   if (S.meta.demo) return;
-  const { data, error } = await sb.from('evenements_site').select('id, type, donnees').is('traite_le', null).order('recu_le').limit(500);
+  const { data, error } = await sb.from('evenements_site').select('id, type, donnees').eq('activite', ACTIVITE).is('traite_le', null).order('recu_le').limit(500);
   if (error || !data?.length) return;
   const d = { format: FORMAT_IMPORT, version: 1, source: 'site', demandes: [], bons: [], paiements: [] };
   for (const e of data) (d[e.type + 's'] || []).push(e.donnees);
   await importerFichierSite(d, true);
   await pousserMaintenant();
-  if (nuage.etat === 'ok') await sb.from('evenements_site').update({ traite_le: new Date().toISOString() }).in('id', data.map((e) => e.id));
+  if (nuage.etat === 'ok') await sb.from('evenements_site').update({ traite_le: new Date().toISOString() }).eq('activite', ACTIVITE).in('id', data.map((e) => e.id));
 }
 async function pousserMaintenant() { clearTimeout(nuage.minuteur); await pousser(); }
+
+/* ── Sélecteur d'activité (Silure / Carnassier) ── */
+async function changerActivite(a) {
+  if (!ACTIVITES[a] || a === ACTIVITE) return;
+  if (sb) await pousserMaintenant().catch(() => {});
+  try { localStorage.setItem('ds-crm-activite', a); } catch (e) { /* rien */ }
+  location.hash = '#accueil'; location.reload();
+}
+function poserSelecteur() {
+  const marque = $('.cote .marque'); if (!marque || $('#activites')) return;
+  const n = document.createElement('div'); n.id = 'activites'; n.className = 'activites'; n.setAttribute('role', 'group'); n.setAttribute('aria-label', 'Activité');
+  n.innerHTML = Object.entries(ACTIVITES).map(([k, v]) => `<button type="button" data-activite="${k}" aria-pressed="${k === ACTIVITE}">${v.nom}</button>`).join('');
+  n.addEventListener('click', (e) => { const b = e.target.closest('[data-activite]'); if (b) changerActivite(b.dataset.activite); });
+  marque.after(n);
+  // Sur téléphone la colonne de gauche disparaît : même sélecteur, compact, dans la barre du haut.
+  const m = n.cloneNode(true); m.id = 'activites-barre'; m.classList.add('activites--barre');
+  m.addEventListener('click', (e) => { const b = e.target.closest('[data-activite]'); if (b) changerActivite(b.dataset.activite); });
+  const barre = $('.barre'); if (barre) barre.insertBefore(m, barre.querySelector('h1').nextSibling);
+  const b = $('.cote .marque b'); if (b) b.textContent = ACTIVITES[ACTIVITE].entreprise;
+  document.documentElement.dataset.activite = ACTIVITE;
+  document.title = 'CRM ' + ACTIVITES[ACTIVITE].entreprise;
+}
 
 /* ── Écran de connexion ── */
 function ecranConnexion(message = '', mode = 'connexion') {
@@ -93,7 +115,7 @@ function ecranConnexion(message = '', mode = 'connexion') {
     const nouveau = mode === 'nouveau';
     fond.innerHTML = `<form class="carte connexion-carte" novalidate>
       <img src="${$('.cote .marque img')?.src || ''}" alt="" width="56" height="56">
-      <span class="sur-titre">Destination Silure</span><h1>${nouveau ? 'Nouveau mot de passe' : 'Carnet de bord'}</h1>
+      <span class="sur-titre">Guidage Silure · Guidage Carnassier</span><h1>${nouveau ? 'Nouveau mot de passe' : 'Carnet de bord'}</h1>
       ${message ? `<p class="connexion-msg">${esc(message)}</p>` : ''}
       ${nouveau ? '' : `<div class="champ"><label for="cx-email">E-mail</label><input id="cx-email" name="email" type="email" autocomplete="username" required></div>`}
       <div class="champ"><label for="cx-mdp">${nouveau ? 'Choisissez un mot de passe (10 caractères ou plus)' : 'Mot de passe'}</label><input id="cx-mdp" name="mdp" type="password" autocomplete="${nouveau ? 'new-password' : 'current-password'}" required minlength="${nouveau ? 10 : 1}"></div>
@@ -147,7 +169,7 @@ async function demarrerNuage() {
   const { data: moi } = await sb.from('membres').select('user_id').eq('user_id', nuage.utilisateur?.id).maybeSingle();
   if (!moi) { await sb.auth.signOut(); await ecranConnexion('Ce compte n’a pas accès au carnet. Demandez à Quentin de l’ajouter.'); location.reload(); return; }
 
-  const { data: ligne, error } = await sb.from('carnet').select('donnees, version').eq('id', 1).maybeSingle();
+  const { data: ligne, error } = await sb.from('carnet').select('donnees, version').eq('id', ACTIVITE).maybeSingle();
   if (error) {
     S = charger(); // hors ligne : on travaille sur la copie locale, envoyée au retour du réseau
     if (!S) { S = etatVierge(); }
