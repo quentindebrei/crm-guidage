@@ -10,7 +10,7 @@
    ────────────────────────────────────────────────────────────── */
 const NUAGE = window.DS_NUAGE && window.DS_NUAGE.url && window.DS_NUAGE.cle ? window.DS_NUAGE : null;
 let sb = null;
-const nuage = { version: 0, enCours: false, enAttente: false, minuteur: 0, etat: 'ok', relevePrevue: false, utilisateur: null };
+const nuage = { version: 0, enCours: false, enAttente: false, minuteur: 0, etat: 'ok', relevePrevue: false, modifs: 0, envoyees: 0, utilisateur: null };
 
 function etatNuage(etat, texte) {
   nuage.etat = etat;
@@ -26,6 +26,7 @@ function etatNuage(etat, texte) {
 /** Appelée par sauver() : envoie le carnet en ligne peu après la dernière modification. */
 function nuagePlanifier() {
   if (!sb || !nuage.utilisateur) return;
+  nuage.modifs++;
   clearTimeout(nuage.minuteur);
   etatNuage('attente', 'Enregistrement…');
   nuage.minuteur = setTimeout(pousser, 900);
@@ -33,12 +34,12 @@ function nuagePlanifier() {
 
 async function pousser() {
   if (nuage.enCours) { nuage.enAttente = true; return; }
-  nuage.enCours = true; nuage.enAttente = false;
+  nuage.enCours = true; nuage.enAttente = false; const n = nuage.modifs;
   try {
     const { data, error } = await sb.rpc('enregistrer_carnet', { p_activite: ACTIVITE, p_donnees: S, p_version: nuage.version });
     if (error) throw error;
     if (data === -1) { await conflit(); return; }
-    nuage.version = data; etatNuage('ok', 'Enregistré');
+    nuage.version = data; nuage.envoyees = n; etatNuage('ok', 'Enregistré');
   } catch (e) {
     etatNuage('erreur', navigator.onLine ? 'Non enregistré, nouvel essai…' : 'Hors ligne');
     clearTimeout(nuage.minuteur); nuage.minuteur = setTimeout(pousser, 15000);
@@ -54,7 +55,7 @@ async function conflit() {
   const garder = await confirmer({ titre: 'Le carnet a changé sur un autre appareil', texte: 'Pendant que vous travailliez ici, une autre modification a été enregistrée (téléphone, autre ordinateur). « Garder cet appareil » remplace l’autre version par celle-ci ; « Annuler » recharge la version la plus récente.', ok: 'Garder cet appareil' });
   if (garder) {
     const { data, error } = await sb.rpc('forcer_carnet', { p_activite: ACTIVITE, p_donnees: S });
-    if (!error) { nuage.version = data; etatNuage('ok', 'Enregistré'); return; }
+    if (!error) { nuage.version = data; nuage.envoyees = nuage.modifs; etatNuage('ok', 'Enregistré'); return; }
   }
   await recharger(true);
 }
@@ -64,7 +65,7 @@ async function recharger(forcer = false) {
   const { data, error } = await sb.from('carnet').select('donnees, version').eq('id', ACTIVITE).maybeSingle();
   if (error || !data) return false;
   if (forcer || data.version > nuage.version) {
-    S = normaliser(data.donnees); nuage.version = data.version;
+    S = normaliser(data.donnees); nuage.version = data.version; nuage.envoyees = nuage.modifs;
     try { localStorage.setItem(CLE, JSON.stringify(S)); } catch (e) { /* copie locale facultative */ }
     rafraichir(); etatNuage('ok', 'À jour');
     return true;
@@ -83,7 +84,8 @@ async function relever() {
   await pousserMaintenant();
   if (nuage.etat === 'ok') await sb.from('evenements_site').update({ traite_le: new Date().toISOString() }).eq('activite', ACTIVITE).in('id', data.map((e) => e.id));
 }
-async function pousserMaintenant() { clearTimeout(nuage.minuteur); await pousser(); }
+/** Envoie tout de suite ce qui attend. Sans modification en attente, rien n'est envoyé : sinon un simple changement d'onglet créerait de faux conflits ailleurs. */
+async function pousserMaintenant() { clearTimeout(nuage.minuteur); if (nuage.modifs !== nuage.envoyees || nuage.enCours) await pousser(); }
 
 /** Attend que ce qui est affiché soit bien enregistré en ligne ; échoue sinon. */
 async function attendreEnregistrement() {
