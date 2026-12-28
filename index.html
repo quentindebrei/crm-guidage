@@ -562,8 +562,8 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.85)}
   .kpi b{font-size:1.05rem}
   .kpi>span{display:none}
   .t-tete{display:none}
-  .t-ligne{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
-  .t-ligne>span:not(.num):not(.etiquettes){display:none}
+  .t-ligne{grid-template-columns:minmax(0,1fr) auto auto;gap:6px 12px}
+  .t-ligne>span:not(.qui):not(.num):not(.etiquettes){display:none}
   .t-ligne .etiquettes{grid-column:1/-1;justify-content:flex-start;padding-left:50px}
   .volet{top:auto;left:0;right:0;bottom:0;width:100%;height:92dvh;border-radius:26px 26px 0 0;transform:translate3d(0,105%,0)}
   .volet-tete{padding:22px 18px 0}
@@ -622,6 +622,21 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.85)}
 .activites button[aria-pressed="true"]{background:var(--ecume);color:var(--abysse);font-weight:600}
 html[data-activite="carnassier"] .activites button[aria-pressed="true"]{background:#e8833a;color:#160b03}
 .activites--barre{display:none}
+.activites--choix{margin:0;max-width:300px}
+.activites--choix label{position:relative;flex:1;cursor:pointer}
+.activites--choix input{position:absolute;opacity:0;inset:0}
+.activites--choix span{display:block;text-align:center;border-radius:999px;padding:9px 14px;font-size:.82rem;font-weight:500;color:var(--texte-2);transition:background .25s,color .25s}
+.activites--choix label:hover span{color:var(--ecume)}
+.activites--choix input:checked+span{background:var(--ecume);color:var(--abysse);font-weight:600}
+.activites--choix [data-a="carnassier"] input:checked+span{background:#e8833a;color:#160b03}
+.activites--choix input:focus-visible+span{outline:2px solid var(--halo);outline-offset:2px}
+.etiquette-activite{border:0;padding:0;margin:0 0 18px;min-width:0;transition:opacity .25s}
+.form .etiquette-activite{margin:0}
+.etiquette-activite legend{padding:0;font-size:.76rem;color:var(--texte-2);margin-bottom:7px}
+.etiquette-activite p{margin-top:8px;line-height:1.5}
+.etiquette-activite[data-occupe]{opacity:.5;pointer-events:none}
+.puce--silure{background:rgba(243,245,241,.14);color:var(--ecume);border-color:rgba(243,245,241,.3)}
+.puce--carnassier{background:rgba(232,131,58,.18);color:#f5a86c;border-color:rgba(232,131,58,.4)}
 @media (max-width:980px){.activites--barre{display:flex;margin:0 0 0 auto;flex:0 0 auto}.activites--barre button{flex:0 0 auto;padding:6px 10px;font-size:.72rem}.barre h1{font-size:1.05rem}.activites--barre~.etat-nuage{margin-left:0}}
 
 </style>
@@ -790,7 +805,7 @@ const rangEtape = (id) => ETAPES.findIndex((e) => e.id === id);
 const GAGNEES = ['confirmee', 'realisee', 'fidelisation'];
 const MOTIFS = ['Prix', 'Date indisponible', 'Météo ou crue', 'Plus de nouvelles', 'A choisi un autre guide', 'Autre'];
 const LIEUX = ['Gaillac', 'Albi', 'Montauban', 'Moissac', 'Saint-Nicolas-de-la-Grave'];
-const SOURCES = { site: 'Formulaire du site', telephone: 'Téléphone', mail: 'E-mail', google: 'Google / avis', bouche: 'Bouche-à-oreille', reseaux: 'Réseaux sociaux', bon: 'Bon cadeau reçu', salon: 'Salon, événement' };
+const SOURCES = { site: 'Formulaire du site', telephone: 'Téléphone', mail: 'E-mail', google: 'Google / avis', bouche: 'Bouche-à-oreille', reseaux: 'Réseaux sociaux', bon: 'Bon cadeau reçu', salon: 'Salon, événement', fichier: 'Ancien fichier clients' };
 const SUJETS = { sortie: 'Sortie', bon: 'Bon cadeau', question: 'Question' };
 const TYPES_INTER = {
   appel: { nom: 'Appel', ic: 'tel', c: '#C3D8C7' }, mail: { nom: 'E-mail', ic: 'mail', c: '#C3D8C7' }, sms: { nom: 'SMS', ic: 'message', c: '#C3D8C7' },
@@ -843,17 +858,18 @@ const NIVEAUX = [
 /* Deux activités dans le même outil, chacune son carnet : guidage-silure et guidage-carnassier. */
 const ACTIVITES = { silure: { nom: 'Silure', entreprise: 'Guidage Silure', site: 'guidage-silure.com' }, carnassier: { nom: 'Carnassier', entreprise: 'Guidage Carnassier', site: 'guidage-carnassier.com' } };
 const ACTIVITE = (() => { try { const a = localStorage.getItem('ds-crm-activite'); return ACTIVITES[a] ? a : 'silure'; } catch (e) { return 'silure'; } })();
-const CLE = ACTIVITE === 'silure' ? 'ds-crm-v1' : 'ds-crm-v1-' + ACTIVITE;
+const cleDe = (a) => (a === 'silure' ? 'ds-crm-v1' : 'ds-crm-v1-' + a);
+const CLE = cleDe(ACTIVITE);
 let S = null;
 /** Délais des relances automatiques, réglables dans Réglages (valeurs par défaut ci-dessous). */
 const DELAIS = { rappel: 1, relance: 4, reveil: 10, perdus: 6, sauvegarde: 7 };
 const delai = (k) => (S?.reglages?.delais?.[k] ?? DELAIS[k]);
 
-function etatVierge() {
+function etatVierge(a = ACTIVITE) {
   return {
     version: 1,
     reglages: {
-      guide: 'Jean-Christophe', entreprise: ACTIVITES[ACTIVITE].entreprise, tel: '06 95 93 48 32',
+      guide: 'Jean-Christophe', entreprise: ACTIVITES[a].entreprise, tel: '06 95 93 48 32',
       tarifs: { solo: 250, duo: 180, groupe: 150, acc: 80 },
       objectifs: { ca: 4000, sorties: 12, avis: 8 },
       validiteBons: 12, conservationProspects: 36, delais: { ...DELAIS }
@@ -885,8 +901,10 @@ function normaliser(d) {
 const client = (id) => S.clients.find((c) => c.id === id);
 const opp = (id) => S.opps.find((o) => o.id === id);
 const bon = (id) => S.bons.find((b) => b.id === id);
-const nomC = (c) => (c ? (c.prenom + ' ' + c.nom).trim() : 'Client supprimé');
-const initiales = (c) => c ? ((c.prenom[0] || '') + (c.nom[0] || '')).toUpperCase() : '?';
+/** Nom affiché : la personne, sinon sa société (certaines fiches n'ont que l'une ou l'autre). */
+const nomC = (c) => (c ? (c.prenom + ' ' + c.nom).trim() || c.societe || c.email || 'Sans nom' : 'Client supprimé');
+const nomTri = (c) => ((c.nom || c.prenom || c.societe || '') + ' ' + (c.nom ? c.prenom : '')).trim();
+const initiales = (c) => c ? ((c.prenom[0] || '') + (c.nom[0] || '') || nomC(c)[0]).toUpperCase() : '?';
 function teinte(id) { const h = hash(id); return h % 6 === 0 ? 36 : 100 + (h % 70); }
 const avatar = (c, cls = '') => `<span class="avatar ${cls}" style="--h:${teinte(c?.id || 'x')}" aria-hidden="true">${esc(initiales(c))}</span>`;
 
@@ -947,12 +965,13 @@ function statsClient(c) {
   let ca = 0; for (const o of opps) if (o.sujet === 'sortie' && GAGNEES.includes(o.etape) && !o.bonId) ca += o.montant || 0;
   for (const b of achetes) ca += b.montant || 0;
   const inter = S.interactions.filter((i) => i.clientId === c.id);
-  let dernier = c.creeLe; for (const i of inter) if (i.le > dernier) dernier = i.le;
+  // Fiche reprise de l'ancien fichier : la date du dernier contact est inconnue, la date d'import n'en est pas un.
+  let dernier = c.ancien ? '' : c.creeLe; for (const i of inter) if (!i.interne && i.le > dernier) dernier = i.le;
   const derniereSortie = realisees.map((o) => o.dateSortie).sort().pop() || null;
   const enCours = opps.filter((o) => ['demande', 'echange'].includes(o.etape));
   const segs = [];
   if (realisees.length >= 2) segs.push('fidele');
-  if (realisees.length || aVenir.length) segs.push('client'); else segs.push('prospect');
+  if (realisees.length || aVenir.length || c.ancien) segs.push('client'); else segs.push('prospect');
   if (achetes.length) segs.push('offreur');
   const tachesRetard = S.taches.some((t) => !t.faite && t.clientId === c.id && t.echeance <= AUJ());
   if (enCours.length || tachesRetard) segs.push('relancer');
@@ -1011,6 +1030,7 @@ function journaliser(type, label, clientId = null, xp = XP[type] || 0, le = main
 }
 function interagir(clientId, type, resume, extra = {}) {
   const i = { id: uid('i'), clientId, type, resume, le: extra.le || maintenant(), sens: extra.sens || 'sortant', oppId: extra.oppId || null };
+  if (extra.interne) i.interne = true; // trace de gestion, pas un contact avec la personne
   S.interactions.push(i); return i;
 }
 
@@ -1023,12 +1043,52 @@ function decouperNom(n) { const p = String(n || '').trim().split(/\s+/); return 
 function creerClient(d) {
   const c = {
     id: uid('c'), prenom: d.prenom || '', nom: d.nom || '', email: d.email || '', tel: d.tel || '', ville: d.ville || '',
+    societe: d.societe || '', adresse: d.adresse || '', cp: d.cp || '',
     source: d.source || 'telephone', tags: d.tags || [], notes: d.notes || '', preference: d.preference || 'tel',
     consentement: { newsletter: !!d.newsletter, le: d.newsletter ? maintenant() : null, origine: d.newsletter ? 'CRM' : null },
     creeLe: d.creeLe || maintenant(), majLe: maintenant(), anonymise: false,
     wp: { userId: null, demandeIds: [] }
   };
+  if (d.ancien) c.ancien = true; // client d'avant le CRM : ni prospect, ni purgé
   S.clients.push(c); return c;
+}
+
+/* ── Étiquette Silure / Carnassier : un client appartient à un seul carnet ── */
+/** Tout ce qui concerne un client, copié pour être rangé dans l'autre carnet. */
+function paquetClient(c) {
+  const de = (l) => l.filter((x) => x.clientId === c.id); const opps = de(S.opps);
+  return JSON.parse(JSON.stringify({
+    client: c, opps, taches: de(S.taches), interactions: de(S.interactions), journal: de(S.journal),
+    bons: S.bons.filter((b) => b.acheteurId === c.id || (!b.acheteurId && b.beneficiaireId === c.id)), // un bon offert par quelqu'un d'autre reste chez l'acheteur
+    ecartees: S.meta.ecartees.filter((k) => [c.id, ...opps.map((o) => o.id)].includes(k.split(':').pop()))
+  }));
+}
+/** Range un paquet dans le carnet courant. Rejouable sans doublon ; fusionne si la personne y est déjà. */
+function recevoirPaquet(p, note) {
+  const la = client(p.client.id) || trouverClient(p.client); let c = la;
+  if (!la) { c = p.client; S.clients.push(c); }
+  else if (la.id !== p.client.id) {
+    for (const k of ['prenom', 'nom', 'email', 'tel', 'ville', 'societe', 'adresse', 'cp']) if (!la[k] && p.client[k]) la[k] = p.client[k];
+    if (p.client.notes && !la.notes.includes(p.client.notes)) la.notes = (la.notes ? la.notes + '\n' : '') + p.client.notes;
+    la.tags = [...new Set([...la.tags, ...p.client.tags])]; la.wp.demandeIds = [...new Set([...la.wp.demandeIds, ...p.client.wp.demandeIds])];
+    if (!la.consentement.le && p.client.consentement.le) la.consentement = p.client.consentement;
+    if (p.client.creeLe < la.creeLe) la.creeLe = p.client.creeLe;
+    if (p.client.ancien) la.ancien = true;
+  }
+  const vers = (id) => (id === p.client.id ? c.id : id);
+  const ajouter = (liste, l) => { const la2 = new Set(liste.map((x) => x.id)); for (const x of l) if (!la2.has(x.id)) liste.push(x); };
+  for (const k of ['opps', 'taches', 'interactions', 'journal']) ajouter(S[k], p[k].map((x) => ({ ...x, clientId: c.id })));
+  ajouter(S.bons, p.bons.map((b) => ({ ...b, acheteurId: vers(b.acheteurId), beneficiaireId: client(vers(b.beneficiaireId)) ? vers(b.beneficiaireId) : null })));
+  S.meta.ecartees = [...new Set([...S.meta.ecartees, ...p.ecartees])];
+  c.majLe = maintenant(); if (note) interagir(c.id, 'note', note, { interne: true });
+  return { id: c.id, fusion: !!la && la.id !== p.client.id };
+}
+/** Retire du carnet courant un client rangé dans l'autre. S.meta.importes garde ses identifiants : le site ne le recrée pas. */
+function retirerClient(id) {
+  for (const k of ['opps', 'taches', 'interactions', 'journal']) S[k] = S[k].filter((x) => x.clientId !== id);
+  S.bons = S.bons.filter((b) => !(b.acheteurId === id || (!b.acheteurId && b.beneficiaireId === id)));
+  for (const b of S.bons) if (b.beneficiaireId === id) b.beneficiaireId = null;
+  S.clients = S.clients.filter((x) => x.id !== id);
 }
 
 /* ── Dossiers (opportunités) ── */
@@ -1062,7 +1122,11 @@ function nettoyerTachesAuto(o, etapeQuittee) { S.taches = S.taches.filter((t) =>
 function recevoirDemandeSite(p, canal = 'site') {
   let c = (p.clientId && client(p.clientId)) || trouverClient(p); const nouveau = !c;
   if (!c) c = creerClient({ ...decouperNom(p.nom), email: p.email, tel: p.tel, source: canal === 'site' ? 'site' : (p.source || canal), preference: p.contact, creeLe: p.recu_le });
-  else { if (!c.email && p.email) c.email = p.email; if (!c.tel && p.tel) c.tel = p.tel; c.majLe = maintenant(); }
+  else {
+    if (!c.email && p.email) c.email = p.email; if (!c.tel && p.tel) c.tel = p.tel;
+    const n = decouperNom(p.nom); if (!c.prenom && c.nom && n.nom.toLowerCase() === c.nom.toLowerCase()) c.prenom = n.prenom; // l'ancien fichier n'avait pas les prénoms
+    c.majLe = maintenant();
+  }
   if (p.id) c.wp.demandeIds.push(p.id);
   const o = creerOpp({ clientId: c.id, sujet: p.sujet, pecheurs: +p.pecheurs || 1, accomp: +p.accomp || 0, jours: +p.jours || 1, dateSouhaitee: p.date, canal, message: p.message, wpId: p.id, page: p.page, creeLe: p.recu_le });
   const libSujet = { sortie: 'une sortie', bon: 'un bon cadeau', question: 'une question' }[o.sujet];
@@ -1148,7 +1212,7 @@ function exporterClient(c) {
   const st = statsClient(c);
   return {
     export: { le: maintenant(), responsable: S.reglages.entreprise, base: 'Article 15 et 20 du RGPD (accès et portabilité)' },
-    personne: { prenom: c.prenom, nom: c.nom, email: c.email, tel: c.tel, ville: c.ville, source: SOURCES[c.source] || c.source, consentement: c.consentement, notes: c.notes, creeLe: c.creeLe },
+    personne: { prenom: c.prenom, nom: c.nom, societe: c.societe || '', email: c.email, tel: c.tel, adresse: c.adresse || '', codePostal: c.cp || '', ville: c.ville, source: SOURCES[c.source] || c.source, consentement: c.consentement, notes: c.notes, creeLe: c.creeLe },
     dossiers: st.opps.map((o) => ({ sujet: o.sujet, etape: etape(o.etape).nom, formule: formule(o), montant: o.montant, dateSouhaitee: o.dateSouhaitee, dateSortie: o.dateSortie, lieu: o.lieu, creeLe: o.creeLe })),
     bonsAchetes: st.achetes.map((b) => ({ code: b.code, montant: b.montant, emisLe: b.emisLe, expireLe: b.expireLe, utiliseLe: b.utiliseLe })),
     echanges: S.interactions.filter((i) => i.clientId === c.id).map((i) => ({ le: i.le, type: TYPES_INTER[i.type]?.nom || i.type, resume: i.resume }))
@@ -1156,7 +1220,7 @@ function exporterClient(c) {
 }
 /** Anonymiser : garde les montants (obligations comptables), efface tout ce qui identifie la personne. */
 function anonymiser(c) {
-  Object.assign(c, { prenom: 'Client', nom: 'anonymisé', email: '', tel: '', ville: '', notes: '', tags: [], anonymise: true, consentement: { newsletter: false, le: null, origine: null }, majLe: maintenant() });
+  Object.assign(c, { prenom: 'Client', nom: 'anonymisé', email: '', tel: '', ville: '', societe: '', adresse: '', cp: '', notes: '', tags: [], anonymise: true, consentement: { newsletter: false, le: null, origine: null }, majLe: maintenant() });
   for (const i of S.interactions) if (i.clientId === c.id) i.resume = TYPES_INTER[i.type]?.nom || 'Échange';
   for (const o of S.opps) if (o.clientId === c.id) o.message = '';
   for (const b of S.bons) if (b.beneficiaireId === c.id) b.beneficiaire = 'Bénéficiaire anonymisé';
@@ -1178,7 +1242,8 @@ function prospectsAPurger() {
    Import des demandes et des ventes du site (fichier exporté depuis WordPress :
    Demandes › Exporter pour le CRM, ou le menu Boutique).
    Format : { format:'destination-silure/crm-import', version:1, genere, source,
-              demandes:[…], bons:[…], paiements:[…] }
+              demandes:[…], bons:[…], paiements:[…], clients:[…] }
+   « clients » sert à reprendre un ancien fichier clients : { id, prenom, nom, societe, email, tel, adresse, cp, ville }.
    Règle d'or : on peut importer dix fois le même fichier, rien n'est créé en double
    (chaque élément porte un id stable, mémorisé dans S.meta.importes).
    ────────────────────────────────────────────────────────────── */
@@ -1209,8 +1274,21 @@ function clientDuSite(p, le) {
 }
 
 function importerSite(d) {
-  const r = { demandes: 0, fusions: 0, bons: 0, utilises: 0, paiements: 0, doublons: 0, erreurs: 0 };
+  const r = { clients: 0, demandes: 0, fusions: 0, bons: 0, utilises: 0, paiements: 0, doublons: 0, erreurs: 0 };
   const liste = (k) => (Array.isArray(d[k]) ? d[k].filter((x) => x && typeof x === 'object') : []);
+
+  /* 0. Ancien fichier clients : des fiches seules, sans demande ni relance. Aucun consentement supposé. */
+  for (const p of liste('clients')) {
+    try {
+      const id = texte(p.id, 80); const q = { prenom: texte(p.prenom, 60), nom: texte(p.nom, 80), societe: texte(p.societe, 160), email: texte(p.email, 160), tel: texte(p.tel, 30), adresse: texte(p.adresse, 160), cp: texte(p.cp, 12), ville: texte(p.ville, 80) };
+      if (!id || !(q.prenom || q.nom || q.societe || q.email)) { r.erreurs++; continue; }
+      if (dejaImporte(id)) { r.doublons++; continue; }
+      const c = trouverClient(q);
+      if (c) { for (const k in q) if (!c[k] && q[k]) c[k] = q[k]; c.ancien = true; r.completes = (r.completes || 0) + 1; }
+      else { creerClient({ ...q, source: 'fichier', ancien: true, preference: q.tel ? 'tel' : 'email' }); r.clients++; }
+      marquerImporte(id);
+    } catch (e) { r.erreurs++; }
+  }
 
   /* 1. Demandes (avant les paiements, qui peuvent s'y rattacher). */
   for (const p of liste('demandes').sort(parDate('recuLe'))) {
@@ -1297,7 +1375,7 @@ function importerSite(d) {
   S.meta.dernierImport = { le: maintenant(), ...r };
   return r;
 }
-const resumeImport = (r) => [r.demandes && pluriel(r.demandes, 'demande'), r.fusions && pluriel(r.fusions, 'demande rattachée', 'demandes rattachées'), r.bons && pluriel(r.bons, 'bon cadeau', 'bons cadeaux'), r.utilises && pluriel(r.utilises, 'bon passé en « utilisé »', 'bons passés en « utilisé »'), r.paiements && pluriel(r.paiements, 'paiement')].filter(Boolean).join(', ');
+const resumeImport = (r) => [r.clients && pluriel(r.clients, 'client'), r.completes && pluriel(r.completes, 'fiche complétée', 'fiches complétées'), r.demandes && pluriel(r.demandes, 'demande'), r.fusions && pluriel(r.fusions, 'demande rattachée', 'demandes rattachées'), r.bons && pluriel(r.bons, 'bon cadeau', 'bons cadeaux'), r.utilises && pluriel(r.utilises, 'bon passé en « utilisé »', 'bons passés en « utilisé »'), r.paiements && pluriel(r.paiements, 'paiement')].filter(Boolean).join(', ');
 
 /* ──────────────────────────────────────────────────────────────
    Jeu de démonstration réaliste, recalculé par rapport à la date du jour
@@ -1671,7 +1749,7 @@ function ouvrirPalette() {
     const actions = [{ t: 'Nouvelle demande', fn: () => ouvrirDemande() }, { t: 'Émettre un bon cadeau', fn: () => ouvrirBon() }, { t: 'Nouvelle relance', fn: () => ouvrirTache() }].filter((a) => !q || a.t.toLowerCase().includes(q)).map((a) => ({ g: 'Actions', html: `<span class="avatar" style="--h:36">${I('plus')}</span><span class="txt"><b>${a.t}</b></span>`, fn: a.fn }));
     let cl = [], bo = [];
     if (q) {
-      cl = S.clients.filter((c) => [c.prenom + ' ' + c.nom, c.email, c.tel, normTel(c.tel), c.ville].join(' ').toLowerCase().includes(q)).slice(0, 7).map((c) => ({ g: 'Clients', html: `${avatar(c)}<span class="txt"><b>${esc(nomC(c))}</b><small>${esc([c.ville, c.tel, c.email].filter(Boolean).join(' · '))}</small></span>`, fn: () => ouvrirClient(c.id) }));
+      cl = S.clients.filter((c) => [c.prenom + ' ' + c.nom, c.societe, c.email, c.tel, normTel(c.tel), c.ville].join(' ').toLowerCase().includes(q)).slice(0, 7).map((c) => ({ g: 'Clients', html: `${avatar(c)}<span class="txt"><b>${esc(nomC(c))}</b><small>${esc([c.ville, c.tel, c.email].filter(Boolean).join(' · '))}</small></span>`, fn: () => ouvrirClient(c.id) }));
       bo = S.bons.filter((b) => (b.code + ' ' + b.beneficiaire).toLowerCase().includes(q)).slice(0, 5).map((b) => ({ g: 'Bons cadeaux', html: `<span class="avatar" style="--h:36">${I('cadeau')}</span><span class="txt"><b>${esc(b.code)}</b><small>${esc(b.beneficiaire)} · ${LIB_BON[statutBon(b)]}</small></span>`, fn: () => { location.hash = 'bons'; setTimeout(() => surligner('[data-bon="' + b.id + '"]'), 500); } }));
     }
     items = [...cl, ...bo, ...actions, ...pages]; actif = 0;
@@ -1863,15 +1941,15 @@ function vClients() {
 }
 function tableClients(stats = new Map(S.clients.map((c) => [c.id, statsClient(c)]))) {
   const q = fClients.q.trim().toLowerCase(); const qt = normTel(q);
-  let l = S.clients.filter((c) => (fClients.seg === 'tous' || stats.get(c.id).segs.includes(fClients.seg)) && (!q || [c.prenom + ' ' + c.nom, c.nom + ' ' + c.prenom, c.email, c.ville, c.tel, c.tags.join(' ')].join(' ').toLowerCase().includes(q) || (qt.length > 3 && normTel(c.tel).includes(qt))));
-  const tri = { recent: (a, b) => stats.get(b.id).dernier.localeCompare(stats.get(a.id).dernier), nom: (a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr'), ca: (a, b) => stats.get(b.id).ca - stats.get(a.id).ca }[fClients.tri];
+  let l = S.clients.filter((c) => (fClients.seg === 'tous' || stats.get(c.id).segs.includes(fClients.seg)) && (!q || [c.prenom + ' ' + c.nom, c.nom + ' ' + c.prenom, c.societe, c.email, c.cp, c.ville, c.tel, c.tags.join(' ')].join(' ').toLowerCase().includes(q) || (qt.length > 3 && normTel(c.tel).includes(qt))));
+  const tri = { recent: (a, b) => stats.get(b.id).dernier.localeCompare(stats.get(a.id).dernier), nom: (a, b) => nomTri(a).localeCompare(nomTri(b), 'fr'), ca: (a, b) => stats.get(b.id).ca - stats.get(a.id).ca }[fClients.tri];
   l.sort(tri);
   const lib = { prospect: ['Prospect', ''], client: ['Client', 'puce--halo'], fidele: ['Fidèle', 'puce--plein'], offreur: ['Offre des bons', 'puce--ambre'], relancer: ['À relancer', 'puce--corail'], reveiller: ['À réveiller', 'puce--ambre'] };
   const tete = `<div class="t-ligne t-tete" aria-hidden="true"><span>Client</span><span>Ville</span><span class="c-derniere">Dernier contact</span><span class="num">Sorties</span><span class="num">CA</span><span style="text-align:right">Statut</span></div>`;
   if (!l.length) return tete + vide(q ? 'Aucun client ne correspond à « ' + esc(fClients.q) + ' ».' : 'Aucun client dans ce segment.', 'clients');
   return tete + l.slice(0, 200).map((c) => { const st = stats.get(c.id);
     return `<button type="button" class="t-ligne" data-act="client" data-id="${c.id}"><span class="qui">${avatar(c)}<span style="min-width:0"><b>${esc(nomC(c))}</b><small>${esc(c.tel || c.email || 'Pas de coordonnées')}</small></span></span>
-      <span>${esc(c.ville || '–')}</span><span class="c-derniere">${relatif(st.dernier)}</span><span class="num">${st.realisees.length}${st.aVenir.length ? ` <small class="ambre">+${st.aVenir.length}</small>` : ''}</span><span class="num">${euros(st.ca)}</span>
+      <span>${esc(c.ville || '–')}</span><span class="c-derniere">${st.dernier ? relatif(st.dernier) : '–'}</span><span class="num">${st.realisees.length}${st.aVenir.length ? ` <small class="ambre">+${st.aVenir.length}</small>` : ''}</span><span class="num">${euros(st.ca)}</span>
       <span class="etiquettes">${st.segs.filter((s) => s !== 'client' || !st.segs.includes('fidele')).map((s) => `<span class="puce ${lib[s][1]}">${lib[s][0]}</span>`).join('')}</span></button>`; }).join('') + (l.length > 200 ? `<p class="discret" style="padding:10px">200 premiers sur ${l.length} : affinez la recherche.</p>` : '');
 }
 
@@ -1912,7 +1990,7 @@ function vRelances() {
   const faites = S.taches.filter((t) => t.faite && t.faiteLe && t.faiteLe.slice(0, 10) >= plusJours(auj, -7)).sort((a, b) => b.faiteLe.localeCompare(a.faiteLe));
   const sug = suggestions();
   const groupe = (titre, l, cls = '') => l.length ? `<div class="groupe-t"><h3>${titre}<span class="puce ${cls}">${l.length}</span></h3><div class="liste">${l.map(ligneTache).join('')}</div></div>` : '';
-  const clientsOpts = [...S.clients].sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr')).map((c) => `<option value="${c.id}">${esc(c.nom + ' ' + c.prenom)}</option>`).join('');
+  const clientsOpts = [...S.clients].sort((a, b) => nomTri(a).localeCompare(nomTri(b), 'fr')).map((c) => `<option value="${c.id}">${esc(nomTri(c))}</option>`).join('');
   return `<form class="carte" id="ajout-tache" style="padding:14px;margin-bottom:18px"><div style="display:grid;grid-template-columns:minmax(0,1fr) 170px 210px auto;gap:10px;align-items:center" class="ajout-grille">
       <label class="champ-rech" style="min-width:0">${I('plus')}<input name="titre" placeholder="Ajouter une relance : « Rappeler Paul pour la date de mars »" required maxlength="160" aria-label="Nouvelle relance"></label>
       <div class="champ"><select name="echeance" aria-label="Échéance"><option value="0">Aujourd’hui</option><option value="1">Demain</option><option value="3">Dans 3 jours</option><option value="7">Dans une semaine</option><option value="30">Dans un mois</option></select></div>
@@ -2044,6 +2122,8 @@ function vReglages() {
 
 /* ═════════ Fiche client (volet) ═════════ */
 let voletClient = null, voletOnglet = 'activite';
+/** Étiquette Silure / Carnassier (deux cases, une seule cochée). */
+const selecteurActivite = (nom, val = ACTIVITE) => `<div class="activites activites--choix">${Object.entries(ACTIVITES).map(([k, v]) => `<label data-a="${k}"><input type="radio" name="${nom}" value="${k}"${k === val ? ' checked' : ''}><span>${v.nom}</span></label>`).join('')}</div>`;
 function rendreVolet() {
   const c = client(voletClient); if (!c) return '';
   const st = statsClient(c);
@@ -2063,25 +2143,28 @@ function rendreVolet() {
   } else if (voletOnglet === 'bons') {
     const l = [...st.achetes, ...st.recus.filter((b) => !st.achetes.includes(b))];
     corps = `<div class="bons" style="grid-template-columns:minmax(0,1fr)">${l.map(ticket).join('') || `<div>${vide('Aucun bon cadeau acheté ou reçu.', 'cadeau')}</div>`}</div>
-      <div class="boutons" style="margin-top:14px"><button type="button" class="btn btn--ambre btn--petit" data-act="bon-nouveau" data-client="${c.id}"><span>${I('cadeau')}Émettre un bon offert par ${esc(c.prenom)}</span></button></div>`;
+      <div class="boutons" style="margin-top:14px"><button type="button" class="btn btn--ambre btn--petit" data-act="bon-nouveau" data-client="${c.id}"><span>${I('cadeau')}Émettre un bon offert par ${esc(c.prenom || nomC(c))}</span></button></div>`;
   } else {
-    corps = `<form class="form" id="form-client">
-      <div class="form-2"><div class="champ"><label>Prénom</label><input name="prenom" value="${esc(c.prenom)}" required maxlength="60"></div><div class="champ"><label>Nom</label><input name="nom" value="${esc(c.nom)}" maxlength="80"></div></div>
+    corps = `${c.anonymise ? '' : `<fieldset class="etiquette-activite"><legend class="etiq">Client</legend>
+        ${selecteurActivite('activite-client')}<p class="discret">Erreur de classement ? Choisissez l’autre activité : la fiche y part avec tout son historique.</p></fieldset>`}
+      <form class="form" id="form-client">
+      <div class="form-2"><div class="champ"><label>Prénom</label><input name="prenom" value="${esc(c.prenom)}" maxlength="60"></div><div class="champ"><label>Nom</label><input name="nom" value="${esc(c.nom)}" maxlength="80"></div></div>
       <div class="form-2"><div class="champ"><label>Téléphone</label><input name="tel" type="tel" value="${esc(c.tel)}" maxlength="30"></div><div class="champ"><label>E-mail</label><input name="email" type="email" value="${esc(c.email)}" maxlength="160"></div></div>
-      <div class="form-2"><div class="champ"><label>Ville</label><input name="ville" value="${esc(c.ville)}" maxlength="80"></div><div class="champ"><label>Comment il nous a connus</label><select name="source">${Object.entries(SOURCES).map(([k, v]) => `<option value="${k}"${c.source === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>
-      <div class="champ"><label>Étiquettes <small>séparées par des virgules</small></label><input name="tags" value="${esc(c.tags.join(', '))}" maxlength="200"></div>
+      <div class="form-2"><div class="champ"><label>Société ou association</label><input name="societe" value="${esc(c.societe || '')}" maxlength="160"></div><div class="champ"><label>Adresse</label><input name="adresse" value="${esc(c.adresse || '')}" maxlength="160"></div></div>
+      <div class="form-2"><div class="champ"><label>Code postal</label><input name="cp" value="${esc(c.cp || '')}" maxlength="12" autocomplete="off"></div><div class="champ"><label>Ville</label><input name="ville" value="${esc(c.ville)}" maxlength="80"></div></div>
+      <div class="form-2"><div class="champ"><label>Comment il nous a connus</label><select name="source">${Object.entries(SOURCES).map(([k, v]) => `<option value="${k}"${c.source === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div><div class="champ"><label>Étiquettes <small>séparées par des virgules</small></label><input name="tags" value="${esc(c.tags.join(', '))}" maxlength="200"></div></div>
       <div class="champ"><label>Notes</label><textarea name="notes" maxlength="2000">${esc(c.notes)}</textarea></div>
       <label class="interrupteur"><input type="checkbox" name="newsletter" ${c.consentement.newsletter ? 'checked' : ''}><i></i><span>Accepte de recevoir les nouvelles de la saison${c.consentement.le ? ` <small class="discret">(depuis le ${dateCourte(c.consentement.le)}, ${esc(c.consentement.origine || '')})</small>` : ''}</span></label>
       <div class="boutons"><button class="btn btn--plein"><span>${I('coche')}Enregistrer</span></button></div></form>
       <div class="carte carte--plate" style="margin-top:22px;padding:18px"><h3 style="font-size:.92rem;font-weight:600;display:flex;gap:8px;align-items:center">${I('bouclier')}Droits de la personne</h3>
-        <p class="discret" style="margin:6px 0 14px">Client depuis le ${dateCourte(c.creeLe)}${c.wp.demandeIds.length ? ' · ' + pluriel(c.wp.demandeIds.length, 'demande') + ' reçue' + (c.wp.demandeIds.length > 1 ? 's' : '') + ' par le site' : ''}. Répondre sous un mois à toute demande d’accès ou d’effacement.</p>
+        <p class="discret" style="margin:6px 0 14px">${c.ancien ? 'Fiche reprise de l’ancien fichier clients le ' : 'Client depuis le '}${dateCourte(c.creeLe)}${c.wp.demandeIds.length ? ' · ' + pluriel(c.wp.demandeIds.length, 'demande') + ' reçue' + (c.wp.demandeIds.length > 1 ? 's' : '') + ' par le site' : ''}. Répondre sous un mois à toute demande d’accès ou d’effacement.</p>
         <div class="boutons"><button type="button" class="btn btn--verre btn--petit" data-act="rgpd-export" data-id="${c.id}"><span>${I('telecharger')}Exporter ses données</span></button><button type="button" class="btn btn--verre btn--petit" data-act="rgpd-anonymiser" data-id="${c.id}"><span>Anonymiser</span></button><button type="button" class="btn btn--danger btn--petit" data-act="rgpd-supprimer" data-id="${c.id}"><span>${I('corbeille')}Supprimer</span></button></div></div>`;
   }
   return `<div class="volet-tete"><button type="button" class="btn btn--verre btn--icone fermer" data-act="fermer-volet" aria-label="Fermer la fiche">${I('fermer')}</button>
-      <div class="fiche-id">${avatar(c, 'avatar--g')}<div style="min-width:0"><h2>${esc(nomC(c))}</h2><p>${esc([c.ville, SOURCES[c.source]].filter(Boolean).join(' · '))}</p></div></div>
-      <div class="fiche-puces">${st.segs.map((s) => `<span class="puce ${s === 'fidele' ? 'puce--plein' : s === 'relancer' ? 'puce--corail' : s === 'offreur' || s === 'reveiller' ? 'puce--ambre' : s === 'client' ? 'puce--halo' : ''}">${lib[s]}</span>`).join('')}${c.tags.map((t) => `<span class="puce">${esc(t)}</span>`).join('')}${c.consentement.newsletter ? '<span class="puce">Nouvelles de saison : oui</span>' : ''}</div>
+      <div class="fiche-id">${avatar(c, 'avatar--g')}<div style="min-width:0"><h2>${esc(nomC(c))}</h2><p>${esc([nomC(c) !== c.societe && c.societe, c.ville, SOURCES[c.source]].filter(Boolean).join(' · '))}</p></div></div>
+      <div class="fiche-puces"><span class="puce puce--${ACTIVITE}">${ACTIVITES[ACTIVITE].nom}</span>${st.segs.map((s) => `<span class="puce ${s === 'fidele' ? 'puce--plein' : s === 'relancer' ? 'puce--corail' : s === 'offreur' || s === 'reveiller' ? 'puce--ambre' : s === 'client' ? 'puce--halo' : ''}">${lib[s]}</span>`).join('')}${c.tags.map((t) => `<span class="puce">${esc(t)}</span>`).join('')}${c.consentement.newsletter ? '<span class="puce">Nouvelles de saison : oui</span>' : ''}</div>
       <div class="fiche-actions">${c.tel ? `<a class="btn btn--plein btn--petit" href="tel:${esc(normTel(c.tel))}"><span>${I('tel')}${esc(c.tel)}</span></a>` : ''}${c.email ? `<a class="btn btn--verre btn--petit" href="mailto:${esc(c.email)}"><span>${I('mail')}E-mail</span></a>` : ''}<button type="button" class="btn btn--verre btn--petit" data-act="tache-client" data-id="${c.id}"><span>${I('relances')}Relance</span></button></div>
-      <div class="fiche-stats"><div><b>${euros(st.ca)}</b><small>chiffre d’affaires</small></div><div><b>${st.realisees.length}${st.aVenir.length ? ` <span class="ambre" style="font-size:.8rem">+${st.aVenir.length}</span>` : ''}</b><small>sorties</small></div><div><b>${relatif(st.dernier)}</b><small>dernier contact</small></div></div>
+      <div class="fiche-stats"><div><b>${euros(st.ca)}</b><small>chiffre d’affaires</small></div><div><b>${st.realisees.length}${st.aVenir.length ? ` <span class="ambre" style="font-size:.8rem">+${st.aVenir.length}</span>` : ''}</b><small>sorties</small></div><div><b>${st.dernier ? relatif(st.dernier) : 'inconnu'}</b><small>dernier contact</small></div></div>
       <div class="onglets" role="tablist">${onglets.map(([k, l]) => `<button type="button" role="tab" aria-selected="${voletOnglet === k}" data-act="onglet" data-v="${k}">${l}</button>`).join('')}<span class="souligne"></span></div></div>
     <div class="volet-corps">${corps}</div>`;
 }
@@ -2128,7 +2211,7 @@ function brancherCompteurs(f) {
 }
 const choixHTML = (nom, opts, val) => `<div class="choix">${opts.map(([k, l, s]) => `<label><input type="radio" name="${nom}" value="${k}"${k === val ? ' checked' : ''}><b>${l}</b>${s ? `<span>${s}</span>` : ''}</label>`).join('')}</div>`;
 const donnees = (f) => Object.fromEntries(new FormData(f).entries());
-const optionsClients = (sel = '') => [...S.clients].filter((c) => !c.anonymise).sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr')).map((c) => `<option value="${c.id}"${c.id === sel ? ' selected' : ''}>${esc(c.nom + ' ' + c.prenom)}${c.ville ? ' · ' + esc(c.ville) : ''}</option>`).join('');
+const optionsClients = (sel = '') => [...S.clients].filter((c) => !c.anonymise).sort((a, b) => nomTri(a).localeCompare(nomTri(b), 'fr')).map((c) => `<option value="${c.id}"${c.id === sel ? ' selected' : ''}>${esc(nomTri(c))}${c.ville ? ' · ' + esc(c.ville) : ''}</option>`).join('');
 
 /* ── Nouvelle demande (mêmes champs que le formulaire du site) ── */
 function ouvrirDemande(clientId) {
@@ -2306,7 +2389,8 @@ function cocher(id, el) {
 /* ── Clients ── */
 function ouvrirNouveauClient() {
   fenetre(`<span class="sur-titre">Nouveau client</span><h2>Une fiche, et c’est tout</h2>
-    <form id="f-client" class="form"><div class="form-2"><div class="champ"><label for="n-pr">Prénom</label><input id="n-pr" name="prenom" required maxlength="60"></div><div class="champ"><label for="n-nom">Nom</label><input id="n-nom" name="nom" maxlength="80"></div></div>
+    <form id="f-client" class="form"><fieldset class="etiquette-activite"><legend class="etiq">Client</legend>${selecteurActivite('activite')}</fieldset>
+      <div class="form-2"><div class="champ"><label for="n-pr">Prénom</label><input id="n-pr" name="prenom" maxlength="60" autofocus></div><div class="champ"><label for="n-nom">Nom</label><input id="n-nom" name="nom" maxlength="80"></div></div>
       <div class="form-2"><div class="champ"><label for="n-tel">Téléphone</label><input id="n-tel" name="tel" type="tel" maxlength="30"></div><div class="champ"><label for="n-em">E-mail</label><input id="n-em" name="email" type="email" maxlength="160"></div></div>
       <div class="alerte" data-doublon hidden></div>
       <div class="form-2"><div class="champ"><label for="n-v">Ville</label><input id="n-v" name="ville" maxlength="80"></div><div class="champ"><label for="n-s">Comment il nous a connus</label><select id="n-s" name="source">${Object.entries(SOURCES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
@@ -2316,8 +2400,59 @@ function ouvrirNouveauClient() {
     const form = $('#f-client', f);
     form.addEventListener('input', () => { const ex = trouverClient(donnees(form)); const a = $('[data-doublon]', form); a.hidden = !ex; if (ex) a.innerHTML = `${I('alerte')}<span>Ce contact existe déjà : <button type="button" class="lien" data-act="client" data-id="${ex.id}">${esc(nomC(ex))}</button></span>`; });
     form.addEventListener('click', (e) => { if (e.target.closest('[data-act="client"]')) fermer(); });
-    form.addEventListener('submit', (e) => { e.preventDefault(); const d = donnees(form); fermer(); const c = modifier('Fiche créée', () => { const c = creerClient({ ...d, newsletter: !!d.newsletter }); interagir(c.id, 'note', 'Fiche créée dans le CRM'); return c; }, { ic: 'personne' }); setTimeout(() => ouvrirClient(c.id, 'infos'), 380); });
+    form.addEventListener('submit', async (e) => { e.preventDefault(); const { activite, ...d } = donnees(form);
+      if (!nomRempli(form)) return;
+      if (activite !== ACTIVITE) { const b = $('.fenetre-pied .btn--plein', form); b.disabled = true; try { await creerDansAutre(activite, d); fermer(); } catch (err) { erreurAutre(err, activite); } finally { b.disabled = false; } return; }
+      fermer(); const c = modifier('Fiche créée', () => { const c = creerClient({ ...d, newsletter: !!d.newsletter }); interagir(c.id, 'note', 'Fiche créée dans le CRM'); return c; }, { ic: 'personne' }); setTimeout(() => ouvrirClient(c.id, 'infos'), 380); });
   } });
+}
+
+/** Une fiche a au moins un prénom, un nom ou une société. */
+function nomRempli(f) {
+  const ok = ['prenom', 'nom', 'societe'].some((k) => f.elements[k]?.value.trim()); const c = f.elements.prenom;
+  c.setCustomValidity(ok ? '' : 'Indiquez au moins un prénom ou un nom.');
+  if (!ok) { c.reportValidity(); f.addEventListener('input', () => c.setCustomValidity(''), { once: true }); }
+  return ok;
+}
+function enregistrerFiche(c, d) {
+  const nl = !!d.newsletter;
+  if (nl !== c.consentement.newsletter) c.consentement = { newsletter: nl, le: maintenant(), origine: nl ? 'Accord recueilli par le guide' : 'Retrait du consentement' };
+  Object.assign(c, { prenom: d.prenom.trim(), nom: d.nom.trim(), societe: d.societe.trim(), tel: d.tel.trim(), email: d.email.trim(), adresse: d.adresse.trim(), cp: d.cp.trim(), ville: d.ville.trim(), source: d.source, notes: d.notes, tags: d.tags.split(',').map((x) => x.trim()).filter(Boolean), majLe: maintenant() });
+}
+
+/* ── Étiquette Silure / Carnassier : créer ou déplacer une fiche dans l'autre carnet ── */
+const erreurAutre = (e, a) => { console.error(e); toast('Rien n’a été changé', { sous: 'Le carnet ' + ACTIVITES[a].nom + ' n’est pas joignable. Vérifiez le réseau puis réessayez.', ic: 'alerte', duree: 7000 }); };
+const allerA = (a, id) => ({ lib: 'Voir côté ' + ACTIVITES[a].nom, fn: () => changerActivite(a, id) });
+async function creerDansAutre(a, d) {
+  const r = await dansActivite(a, () => {
+    const deja = trouverClient(d); if (deja) return { id: deja.id, deja: true };
+    const c = creerClient({ ...d, newsletter: !!d.newsletter }); interagir(c.id, 'note', 'Fiche créée dans le CRM'); return { id: c.id };
+  });
+  toast(r.deja ? 'Ce contact existe déjà côté ' + ACTIVITES[a].nom : 'Fiche créée côté ' + ACTIVITES[a].nom, { ic: 'personne', duree: 8000, action: allerA(a, r.id) });
+}
+let deplacement = false;
+async function changerEtiquette(a) {
+  const c = client(voletClient); const f = $('#form-client'); const remettre = () => { const r = $(`#volet [name="activite-client"][value="${ACTIVITE}"]`); if (r) r.checked = true; };
+  if (!c || a === ACTIVITE || deplacement) return;
+  if (S.meta.demo) { remettre(); toast('Données fictives', { sous: 'Le classement se fait sur de vrais clients', ic: 'alerte' }); return; }
+  if (f && (!nomRempli(f) || !f.reportValidity())) { remettre(); return; }
+  const saisie = f && donnees(f); const st = statsClient(c);
+  const suite = [st.opps.length && pluriel(st.opps.length, 'dossier'), st.achetes.length && pluriel(st.achetes.length, 'bon cadeau', 'bons cadeaux'), st.nbInter && pluriel(st.nbInter, 'échange')].filter(Boolean).join(', ');
+  if (!(await confirmer({ titre: 'Classer ' + esc(nomC(c)) + ' côté ' + ACTIVITES[a].nom + ' ?', texte: 'La fiche quitte le carnet ' + ACTIVITES[ACTIVITE].nom + ' et passe dans le carnet ' + ACTIVITES[a].nom + (suite ? ', avec son historique (' + suite + ')' : '') + '. Vous pourrez la remettre ici de la même façon.', ok: 'Classer côté ' + ACTIVITES[a].nom }))) { remettre(); return; }
+  if (!client(c.id)) return;
+  deplacement = true; $('#volet .etiquette-activite')?.setAttribute('data-occupe', '');
+  try {
+    if (saisie) { enregistrerFiche(client(c.id), saisie); sauver(); } // les corrections en cours de saisie partent avec la fiche
+    if (sb) await attendreEnregistrement();
+    const nom = nomC(client(c.id)); const p = paquetClient(client(c.id));
+    const r = await dansActivite(a, () => recevoirPaquet(p, 'Fiche déplacée du carnet ' + ACTIVITES[ACTIVITE].nom));
+    // La copie est enregistrée de l'autre côté : on peut retirer celle-ci.
+    $$('.toasts .toast button').forEach((b) => b.closest('.toast').remove()); // un « Annuler » plus ancien ferait revenir la fiche en double
+    fermerVolet(); retirerClient(c.id); sauver(); rafraichir();
+    if (sb) await pousserMaintenant();
+    toast(nom + ' est maintenant côté ' + ACTIVITES[a].nom, { sous: r.fusion ? 'Réuni avec la fiche qui existait déjà' : '', ic: 'personne', duree: 9000, action: allerA(a, r.id) });
+  } catch (e) { remettre(); $('#volet .etiquette-activite')?.removeAttribute('data-occupe'); erreurAutre(e, a); }
+  finally { deplacement = false; }
 }
 
 /* ── Import du site : fusion dans la base, annulable ── */
@@ -2330,7 +2465,7 @@ async function importerFichierSite(d, silencieux = false) {
   const avant = JSON.stringify(S); const r = importerSite(d); sauver(); rafraichir();
   const nouveau = resumeImport(r);
   if (silencieux && !nouveau) return;
-  toast(nouveau ? (SITE || NUAGE ? 'Reçu du site : ' : 'Importé : ') + nouveau : (SITE || NUAGE ? 'Tout est à jour' : 'Rien de nouveau dans ce fichier'), { sous: (r.doublons ? pluriel(r.doublons, 'élément déjà présent', 'éléments déjà présents') + ', ignorés' : '') + (r.erreurs ? (r.doublons ? ' · ' : '') + pluriel(r.erreurs, 'ligne incomplète', 'lignes incomplètes') : '') || 'Relances créées pour chaque nouvelle demande', ic: 'globe', duree: 7000,
+  toast(nouveau ? ((SITE || NUAGE) && d.source !== 'fichier' ? 'Reçu du site : ' : 'Importé : ') + nouveau : (SITE || NUAGE ? 'Tout est à jour' : 'Rien de nouveau dans ce fichier'), { sous: (r.doublons ? pluriel(r.doublons, 'élément déjà présent', 'éléments déjà présents') + ', ignorés' : '') + (r.erreurs ? (r.doublons ? ' · ' : '') + pluriel(r.erreurs, 'ligne incomplète', 'lignes incomplètes') : '') || (r.demandes ? 'Relances créées pour chaque nouvelle demande' : ''), ic: 'globe', duree: 7000,
     action: nouveau && !NUAGE ? { lib: 'Annuler', fn: () => { S = JSON.parse(avant); sauver(); rafraichir(); toast('Import annulé', { ic: 'annuler', duree: 2200 }); } } : null });
   setTimeout(recompenses, 350);
 }
@@ -2378,15 +2513,15 @@ const ACTIONS = {
   copier: (el) => { navigator.clipboard?.writeText(el.dataset.v).then(() => toast('Code copié : ' + el.dataset.v, { ic: 'copier', duree: 2500 }), () => toast(el.dataset.v, { sous: 'Copie impossible ici : notez le code', ic: 'copier' })); },
   'sug-ok': (el) => { const s = suggestions().find((x) => x.cle === el.dataset.id); if (!s) return; const card = el.closest('.suggestion'); card.style.opacity = 0; card.style.transform = 'translateX(16px)'; setTimeout(() => modifier('Relance planifiée aujourd’hui', () => creerTache({ ...s.tache, echeance: AUJ(), cle: s.cle }), { ic: 'relances' }), 260); },
   'sug-non': (el) => { const card = el.closest('.suggestion'); card.style.opacity = 0; card.style.transform = 'translateX(16px)'; setTimeout(() => modifier('Suggestion ignorée', () => S.meta.ecartees.push(el.dataset.id), { ic: 'fermer' }), 260); },
-  'rgpd-export': (el) => { const c = client(el.dataset.id); telechargerFichier('donnees-' + (c.prenom + '-' + c.nom).toLowerCase().replace(/\s+/g, '-') + '.json', JSON.stringify(exporterClient(c), null, 2)); toast('Export prêt', { sous: 'À transmettre à la personne qui l’a demandé', ic: 'telecharger' }); },
+  'rgpd-export': (el) => { const c = client(el.dataset.id); telechargerFichier('donnees-' + nomC(c).toLowerCase().replace(/\s+/g, '-') + '.json', JSON.stringify(exporterClient(c), null, 2)); toast('Export prêt', { sous: 'À transmettre à la personne qui l’a demandé', ic: 'telecharger' }); },
   'rgpd-anonymiser': async (el) => { const c = client(el.dataset.id); if (await confirmer({ titre: 'Anonymiser ' + esc(nomC(c)) + ' ?', texte: 'Nom, coordonnées, notes et contenu des échanges sont effacés. Les montants restent pour la comptabilité. Irréversible après la fermeture du message.', ok: 'Anonymiser' })) modifier('Fiche anonymisée', () => anonymiser(c), { ic: 'bouclier' }); },
   'rgpd-supprimer': async (el) => { const c = client(el.dataset.id); const st = statsClient(c); if (await confirmer({ titre: 'Supprimer ' + esc(nomC(c)) + ' ?', texte: (st.ca ? '<span class="ambre">Ce client a payé ' + euros(st.ca) + ' : préférez l’anonymisation pour garder la trace comptable.</span> ' : '') + 'La fiche, ses dossiers, ses échanges et ses relances disparaissent.', ok: 'Supprimer', danger: true })) { fermerVolet(); modifier('Client supprimé', () => supprimerClient(c), { ic: 'corbeille' }); } },
   purger: async () => { const l = prospectsAPurger(); if (await confirmer({ titre: 'Purger ' + pluriel(l.length, 'prospect') + ' ?', texte: 'Sans échange depuis plus de ' + S.reglages.conservationProspects + ' mois. Ils sont supprimés définitivement.', ok: 'Purger', danger: true })) modifier(pluriel(l.length, 'prospect supprimé', 'prospects supprimés'), () => l.forEach(supprimerClient), { ic: 'bouclier' }); },
   'export-json': () => { S.meta.derniereSauvegarde = maintenant(); telechargerFichier('crm-destination-silure-' + AUJ() + '.json', JSON.stringify(S, null, 1)); sauver(); rafraichir(); toast('Sauvegarde téléchargée', { sous: 'Rangez-la dans un dossier synchronisé', ic: 'telecharger' }); },
   'export-csv': () => {
-    const col = ['Prénom', 'Nom', 'E-mail', 'Téléphone', 'Ville', 'Source', 'Nouvelles de saison', 'Sorties', 'CA (€)', 'Client depuis'];
+    const col = ['Activité', 'Prénom', 'Nom', 'Société', 'E-mail', 'Téléphone', 'Adresse', 'Code postal', 'Ville', 'Source', 'Nouvelles de saison', 'Sorties', 'CA (€)', 'Client depuis'];
     const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-    const l = S.clients.map((c) => { const st = statsClient(c); return [c.prenom, c.nom, c.email, c.tel, c.ville, SOURCES[c.source] || c.source, c.consentement.newsletter ? 'oui' : 'non', st.realisees.length, st.ca, c.creeLe.slice(0, 10)].map(q).join(';'); });
+    const l = S.clients.map((c) => { const st = statsClient(c); return [ACTIVITES[ACTIVITE].nom, c.prenom, c.nom, c.societe, c.email, c.tel, c.adresse, c.cp, c.ville, SOURCES[c.source] || c.source, c.consentement.newsletter ? 'oui' : 'non', st.realisees.length, st.ca, c.creeLe.slice(0, 10)].map(q).join(';'); });
     telechargerFichier('clients-' + AUJ() + '.csv', '﻿' + col.map(q).join(';') + '\n' + l.join('\n'), 'text/csv'); toast('Fichier clients téléchargé', { sous: 'Ouvrable dans Excel', ic: 'telecharger' });
   },
   'sync-site': () => (NUAGE ? relever().then(() => toast('Site relevé', { sous: 'Les nouveautés éventuelles sont arrivées', ic: 'globe', duree: 2600 })) : synchroniserSite(false)),
@@ -2425,11 +2560,7 @@ document.addEventListener('submit', (e) => {
   if (f.id === 'note-rapide') { e.preventDefault(); const d = donnees(f); const c = client(voletClient); modifier('Échange noté', () => { interagir(c.id, d.type, d.resume.trim()); journaliser('note', TYPES_INTER[d.type].nom + ' noté : ' + nomC(c), c.id, XP.note); }, { sous: '+' + XP.note + ' XP', ic: TYPES_INTER[d.type].ic }); setTimeout(() => $('#note-rapide input')?.focus(), 50); }
   if (f.id === 'form-client') {
     e.preventDefault(); const d = donnees(f); const c = client(voletClient);
-    modifier('Fiche enregistrée', () => {
-      const nl = !!d.newsletter;
-      if (nl !== c.consentement.newsletter) c.consentement = { newsletter: nl, le: maintenant(), origine: nl ? 'Accord recueilli par le guide' : 'Retrait du consentement' };
-      Object.assign(c, { prenom: d.prenom.trim(), nom: d.nom.trim(), tel: d.tel.trim(), email: d.email.trim(), ville: d.ville.trim(), source: d.source, notes: d.notes, tags: d.tags.split(',').map((x) => x.trim()).filter(Boolean), majLe: maintenant() });
-    }, { ic: 'personne' });
+    if (nomRempli(f)) modifier('Fiche enregistrée', () => enregistrerFiche(c, d), { ic: 'personne' });
   }
   if (f.id === 'form-reglages') {
     e.preventDefault(); const d = donnees(f); const n = (k, def) => (Number.isFinite(+d[k]) && d[k] !== '' ? Math.max(0, +d[k]) : def);
@@ -2445,7 +2576,7 @@ document.addEventListener('submit', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'rech-clients') { fClients.q = e.target.value; $('#liste-clients').innerHTML = tableClients(); }
 });
-document.addEventListener('change', (e) => { if (e.target.id === 'tri-clients') { fClients.tri = e.target.value; $('#liste-clients').innerHTML = tableClients(); } });
+document.addEventListener('change', (e) => { if (e.target.name === 'activite-client') changerEtiquette(e.target.value); if (e.target.id === 'tri-clients') { fClients.tri = e.target.value; $('#liste-clients').innerHTML = tableClients(); } });
 
 /* ── Tunnel : glisser-déposer (souris immédiat, doigt après un appui long) ── */
 let glisse = null;
@@ -2507,6 +2638,7 @@ function demarrer() {
   addEventListener('hashchange', afficher);
   let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { majNav(); placerSouligne(); }, 120); });
   afficher();
+  try { const id = sessionStorage.getItem('ds-crm-fiche'); sessionStorage.removeItem('ds-crm-fiche'); if (id && client(id)) setTimeout(() => ouvrirClient(id, 'infos'), 350); } catch (e) { /* rien */ }
   if (SITE) setTimeout(() => synchroniserSite(true), 500); // à chaque ouverture, les nouveautés du site arrivent seules
 }
 
@@ -2597,9 +2729,41 @@ async function relever() {
 }
 async function pousserMaintenant() { clearTimeout(nuage.minuteur); await pousser(); }
 
+/** Attend que ce qui est affiché soit bien enregistré en ligne ; échoue sinon. */
+async function attendreEnregistrement() {
+  await pousserMaintenant();
+  for (let k = 0; k < 50 && (nuage.enCours || nuage.etat === 'attente'); k++) await new Promise((r) => setTimeout(r, 200));
+  if (nuage.etat !== 'ok' || nuage.enCours) throw new Error('carnet non enregistré');
+}
+
+/**
+ * Exécute fn() sur le carnet de l'AUTRE activité, puis l'enregistre. fn est synchrone et utilise S comme d'habitude :
+ * S est remplacé le temps de l'appel, puis remis. Si un autre appareil enregistre au même moment, on relit et on recommence.
+ */
+async function dansActivite(a, fn) {
+  const appliquer = (etat) => {
+    if (etat.meta.demo) throw new Error('données fictives dans l’autre carnet');
+    const ici = S; try { S = etat; return fn(); } finally { S = ici; }
+  };
+  if (!sb) {
+    const t = localStorage.getItem(cleDe(a)); const etat = t ? normaliser(JSON.parse(t)) : etatVierge(a);
+    const r = appliquer(etat); localStorage.setItem(cleDe(a), JSON.stringify(etat)); return r;
+  }
+  for (let k = 0; k < 5; k++) {
+    const { data, error } = await sb.from('carnet').select('donnees, version').eq('id', a).maybeSingle();
+    if (error) throw error;
+    const etat = data ? normaliser(data.donnees) : etatVierge(a); const r = appliquer(etat);
+    const { data: v, error: e2 } = await sb.rpc('enregistrer_carnet', { p_activite: a, p_donnees: etat, p_version: data ? data.version : 0 });
+    if (e2) throw e2;
+    if (v !== -1) { try { localStorage.setItem(cleDe(a), JSON.stringify(etat)); } catch (e) { /* copie locale facultative */ } return r; }
+  }
+  throw new Error('carnet occupé');
+}
+
 /* ── Sélecteur d'activité (Silure / Carnassier) ── */
-async function changerActivite(a) {
+async function changerActivite(a, fiche = null) {
   if (!ACTIVITES[a] || a === ACTIVITE) return;
+  if (fiche) try { sessionStorage.setItem('ds-crm-fiche', fiche); } catch (e) { /* rien */ }
   if (sb) await pousserMaintenant().catch(() => {});
   try { localStorage.setItem('ds-crm-activite', a); } catch (e) { /* rien */ }
   location.hash = '#accueil'; location.reload();
