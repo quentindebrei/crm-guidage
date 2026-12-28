@@ -2,7 +2,8 @@
    Import des demandes et des ventes du site (fichier exporté depuis WordPress :
    Demandes › Exporter pour le CRM, ou le menu Boutique).
    Format : { format:'destination-silure/crm-import', version:1, genere, source,
-              demandes:[…], bons:[…], paiements:[…] }
+              demandes:[…], bons:[…], paiements:[…], clients:[…] }
+   « clients » sert à reprendre un ancien fichier clients : { id, prenom, nom, societe, email, tel, adresse, cp, ville }.
    Règle d'or : on peut importer dix fois le même fichier, rien n'est créé en double
    (chaque élément porte un id stable, mémorisé dans S.meta.importes).
    ────────────────────────────────────────────────────────────── */
@@ -33,8 +34,21 @@ function clientDuSite(p, le) {
 }
 
 function importerSite(d) {
-  const r = { demandes: 0, fusions: 0, bons: 0, utilises: 0, paiements: 0, doublons: 0, erreurs: 0 };
+  const r = { clients: 0, demandes: 0, fusions: 0, bons: 0, utilises: 0, paiements: 0, doublons: 0, erreurs: 0 };
   const liste = (k) => (Array.isArray(d[k]) ? d[k].filter((x) => x && typeof x === 'object') : []);
+
+  /* 0. Ancien fichier clients : des fiches seules, sans demande ni relance. Aucun consentement supposé. */
+  for (const p of liste('clients')) {
+    try {
+      const id = texte(p.id, 80); const q = { prenom: texte(p.prenom, 60), nom: texte(p.nom, 80), societe: texte(p.societe, 160), email: texte(p.email, 160), tel: texte(p.tel, 30), adresse: texte(p.adresse, 160), cp: texte(p.cp, 12), ville: texte(p.ville, 80) };
+      if (!id || !(q.prenom || q.nom || q.societe || q.email)) { r.erreurs++; continue; }
+      if (dejaImporte(id)) { r.doublons++; continue; }
+      const c = trouverClient(q);
+      if (c) { for (const k in q) if (!c[k] && q[k]) c[k] = q[k]; c.ancien = true; r.completes = (r.completes || 0) + 1; }
+      else { creerClient({ ...q, source: 'fichier', ancien: true, preference: q.tel ? 'tel' : 'email' }); r.clients++; }
+      marquerImporte(id);
+    } catch (e) { r.erreurs++; }
+  }
 
   /* 1. Demandes (avant les paiements, qui peuvent s'y rattacher). */
   for (const p of liste('demandes').sort(parDate('recuLe'))) {
@@ -121,4 +135,4 @@ function importerSite(d) {
   S.meta.dernierImport = { le: maintenant(), ...r };
   return r;
 }
-const resumeImport = (r) => [r.demandes && pluriel(r.demandes, 'demande'), r.fusions && pluriel(r.fusions, 'demande rattachée', 'demandes rattachées'), r.bons && pluriel(r.bons, 'bon cadeau', 'bons cadeaux'), r.utilises && pluriel(r.utilises, 'bon passé en « utilisé »', 'bons passés en « utilisé »'), r.paiements && pluriel(r.paiements, 'paiement')].filter(Boolean).join(', ');
+const resumeImport = (r) => [r.clients && pluriel(r.clients, 'client'), r.completes && pluriel(r.completes, 'fiche complétée', 'fiches complétées'), r.demandes && pluriel(r.demandes, 'demande'), r.fusions && pluriel(r.fusions, 'demande rattachée', 'demandes rattachées'), r.bons && pluriel(r.bons, 'bon cadeau', 'bons cadeaux'), r.utilises && pluriel(r.utilises, 'bon passé en « utilisé »', 'bons passés en « utilisé »'), r.paiements && pluriel(r.paiements, 'paiement')].filter(Boolean).join(', ');

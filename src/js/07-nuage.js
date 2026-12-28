@@ -85,9 +85,41 @@ async function relever() {
 }
 async function pousserMaintenant() { clearTimeout(nuage.minuteur); await pousser(); }
 
+/** Attend que ce qui est affiché soit bien enregistré en ligne ; échoue sinon. */
+async function attendreEnregistrement() {
+  await pousserMaintenant();
+  for (let k = 0; k < 50 && (nuage.enCours || nuage.etat === 'attente'); k++) await new Promise((r) => setTimeout(r, 200));
+  if (nuage.etat !== 'ok' || nuage.enCours) throw new Error('carnet non enregistré');
+}
+
+/**
+ * Exécute fn() sur le carnet de l'AUTRE activité, puis l'enregistre. fn est synchrone et utilise S comme d'habitude :
+ * S est remplacé le temps de l'appel, puis remis. Si un autre appareil enregistre au même moment, on relit et on recommence.
+ */
+async function dansActivite(a, fn) {
+  const appliquer = (etat) => {
+    if (etat.meta.demo) throw new Error('données fictives dans l’autre carnet');
+    const ici = S; try { S = etat; return fn(); } finally { S = ici; }
+  };
+  if (!sb) {
+    const t = localStorage.getItem(cleDe(a)); const etat = t ? normaliser(JSON.parse(t)) : etatVierge(a);
+    const r = appliquer(etat); localStorage.setItem(cleDe(a), JSON.stringify(etat)); return r;
+  }
+  for (let k = 0; k < 5; k++) {
+    const { data, error } = await sb.from('carnet').select('donnees, version').eq('id', a).maybeSingle();
+    if (error) throw error;
+    const etat = data ? normaliser(data.donnees) : etatVierge(a); const r = appliquer(etat);
+    const { data: v, error: e2 } = await sb.rpc('enregistrer_carnet', { p_activite: a, p_donnees: etat, p_version: data ? data.version : 0 });
+    if (e2) throw e2;
+    if (v !== -1) { try { localStorage.setItem(cleDe(a), JSON.stringify(etat)); } catch (e) { /* copie locale facultative */ } return r; }
+  }
+  throw new Error('carnet occupé');
+}
+
 /* ── Sélecteur d'activité (Silure / Carnassier) ── */
-async function changerActivite(a) {
+async function changerActivite(a, fiche = null) {
   if (!ACTIVITES[a] || a === ACTIVITE) return;
+  if (fiche) try { sessionStorage.setItem('ds-crm-fiche', fiche); } catch (e) { /* rien */ }
   if (sb) await pousserMaintenant().catch(() => {});
   try { localStorage.setItem('ds-crm-activite', a); } catch (e) { /* rien */ }
   location.hash = '#accueil'; location.reload();

@@ -167,15 +167,15 @@ function vClients() {
 }
 function tableClients(stats = new Map(S.clients.map((c) => [c.id, statsClient(c)]))) {
   const q = fClients.q.trim().toLowerCase(); const qt = normTel(q);
-  let l = S.clients.filter((c) => (fClients.seg === 'tous' || stats.get(c.id).segs.includes(fClients.seg)) && (!q || [c.prenom + ' ' + c.nom, c.nom + ' ' + c.prenom, c.email, c.ville, c.tel, c.tags.join(' ')].join(' ').toLowerCase().includes(q) || (qt.length > 3 && normTel(c.tel).includes(qt))));
-  const tri = { recent: (a, b) => stats.get(b.id).dernier.localeCompare(stats.get(a.id).dernier), nom: (a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr'), ca: (a, b) => stats.get(b.id).ca - stats.get(a.id).ca }[fClients.tri];
+  let l = S.clients.filter((c) => (fClients.seg === 'tous' || stats.get(c.id).segs.includes(fClients.seg)) && (!q || [c.prenom + ' ' + c.nom, c.nom + ' ' + c.prenom, c.societe, c.email, c.cp, c.ville, c.tel, c.tags.join(' ')].join(' ').toLowerCase().includes(q) || (qt.length > 3 && normTel(c.tel).includes(qt))));
+  const tri = { recent: (a, b) => stats.get(b.id).dernier.localeCompare(stats.get(a.id).dernier), nom: (a, b) => nomTri(a).localeCompare(nomTri(b), 'fr'), ca: (a, b) => stats.get(b.id).ca - stats.get(a.id).ca }[fClients.tri];
   l.sort(tri);
   const lib = { prospect: ['Prospect', ''], client: ['Client', 'puce--halo'], fidele: ['Fidèle', 'puce--plein'], offreur: ['Offre des bons', 'puce--ambre'], relancer: ['À relancer', 'puce--corail'], reveiller: ['À réveiller', 'puce--ambre'] };
   const tete = `<div class="t-ligne t-tete" aria-hidden="true"><span>Client</span><span>Ville</span><span class="c-derniere">Dernier contact</span><span class="num">Sorties</span><span class="num">CA</span><span style="text-align:right">Statut</span></div>`;
   if (!l.length) return tete + vide(q ? 'Aucun client ne correspond à « ' + esc(fClients.q) + ' ».' : 'Aucun client dans ce segment.', 'clients');
   return tete + l.slice(0, 200).map((c) => { const st = stats.get(c.id);
     return `<button type="button" class="t-ligne" data-act="client" data-id="${c.id}"><span class="qui">${avatar(c)}<span style="min-width:0"><b>${esc(nomC(c))}</b><small>${esc(c.tel || c.email || 'Pas de coordonnées')}</small></span></span>
-      <span>${esc(c.ville || '–')}</span><span class="c-derniere">${relatif(st.dernier)}</span><span class="num">${st.realisees.length}${st.aVenir.length ? ` <small class="ambre">+${st.aVenir.length}</small>` : ''}</span><span class="num">${euros(st.ca)}</span>
+      <span>${esc(c.ville || '–')}</span><span class="c-derniere">${st.dernier ? relatif(st.dernier) : '–'}</span><span class="num">${st.realisees.length}${st.aVenir.length ? ` <small class="ambre">+${st.aVenir.length}</small>` : ''}</span><span class="num">${euros(st.ca)}</span>
       <span class="etiquettes">${st.segs.filter((s) => s !== 'client' || !st.segs.includes('fidele')).map((s) => `<span class="puce ${lib[s][1]}">${lib[s][0]}</span>`).join('')}</span></button>`; }).join('') + (l.length > 200 ? `<p class="discret" style="padding:10px">200 premiers sur ${l.length} : affinez la recherche.</p>` : '');
 }
 
@@ -216,7 +216,7 @@ function vRelances() {
   const faites = S.taches.filter((t) => t.faite && t.faiteLe && t.faiteLe.slice(0, 10) >= plusJours(auj, -7)).sort((a, b) => b.faiteLe.localeCompare(a.faiteLe));
   const sug = suggestions();
   const groupe = (titre, l, cls = '') => l.length ? `<div class="groupe-t"><h3>${titre}<span class="puce ${cls}">${l.length}</span></h3><div class="liste">${l.map(ligneTache).join('')}</div></div>` : '';
-  const clientsOpts = [...S.clients].sort((a, b) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom, 'fr')).map((c) => `<option value="${c.id}">${esc(c.nom + ' ' + c.prenom)}</option>`).join('');
+  const clientsOpts = [...S.clients].sort((a, b) => nomTri(a).localeCompare(nomTri(b), 'fr')).map((c) => `<option value="${c.id}">${esc(nomTri(c))}</option>`).join('');
   return `<form class="carte" id="ajout-tache" style="padding:14px;margin-bottom:18px"><div style="display:grid;grid-template-columns:minmax(0,1fr) 170px 210px auto;gap:10px;align-items:center" class="ajout-grille">
       <label class="champ-rech" style="min-width:0">${I('plus')}<input name="titre" placeholder="Ajouter une relance : « Rappeler Paul pour la date de mars »" required maxlength="160" aria-label="Nouvelle relance"></label>
       <div class="champ"><select name="echeance" aria-label="Échéance"><option value="0">Aujourd’hui</option><option value="1">Demain</option><option value="3">Dans 3 jours</option><option value="7">Dans une semaine</option><option value="30">Dans un mois</option></select></div>
@@ -348,6 +348,8 @@ function vReglages() {
 
 /* ═════════ Fiche client (volet) ═════════ */
 let voletClient = null, voletOnglet = 'activite';
+/** Étiquette Silure / Carnassier (deux cases, une seule cochée). */
+const selecteurActivite = (nom, val = ACTIVITE) => `<div class="activites activites--choix">${Object.entries(ACTIVITES).map(([k, v]) => `<label data-a="${k}"><input type="radio" name="${nom}" value="${k}"${k === val ? ' checked' : ''}><span>${v.nom}</span></label>`).join('')}</div>`;
 function rendreVolet() {
   const c = client(voletClient); if (!c) return '';
   const st = statsClient(c);
@@ -367,25 +369,28 @@ function rendreVolet() {
   } else if (voletOnglet === 'bons') {
     const l = [...st.achetes, ...st.recus.filter((b) => !st.achetes.includes(b))];
     corps = `<div class="bons" style="grid-template-columns:minmax(0,1fr)">${l.map(ticket).join('') || `<div>${vide('Aucun bon cadeau acheté ou reçu.', 'cadeau')}</div>`}</div>
-      <div class="boutons" style="margin-top:14px"><button type="button" class="btn btn--ambre btn--petit" data-act="bon-nouveau" data-client="${c.id}"><span>${I('cadeau')}Émettre un bon offert par ${esc(c.prenom)}</span></button></div>`;
+      <div class="boutons" style="margin-top:14px"><button type="button" class="btn btn--ambre btn--petit" data-act="bon-nouveau" data-client="${c.id}"><span>${I('cadeau')}Émettre un bon offert par ${esc(c.prenom || nomC(c))}</span></button></div>`;
   } else {
-    corps = `<form class="form" id="form-client">
-      <div class="form-2"><div class="champ"><label>Prénom</label><input name="prenom" value="${esc(c.prenom)}" required maxlength="60"></div><div class="champ"><label>Nom</label><input name="nom" value="${esc(c.nom)}" maxlength="80"></div></div>
+    corps = `${c.anonymise ? '' : `<fieldset class="etiquette-activite"><legend class="etiq">Client</legend>
+        ${selecteurActivite('activite-client')}<p class="discret">Erreur de classement ? Choisissez l’autre activité : la fiche y part avec tout son historique.</p></fieldset>`}
+      <form class="form" id="form-client">
+      <div class="form-2"><div class="champ"><label>Prénom</label><input name="prenom" value="${esc(c.prenom)}" maxlength="60"></div><div class="champ"><label>Nom</label><input name="nom" value="${esc(c.nom)}" maxlength="80"></div></div>
       <div class="form-2"><div class="champ"><label>Téléphone</label><input name="tel" type="tel" value="${esc(c.tel)}" maxlength="30"></div><div class="champ"><label>E-mail</label><input name="email" type="email" value="${esc(c.email)}" maxlength="160"></div></div>
-      <div class="form-2"><div class="champ"><label>Ville</label><input name="ville" value="${esc(c.ville)}" maxlength="80"></div><div class="champ"><label>Comment il nous a connus</label><select name="source">${Object.entries(SOURCES).map(([k, v]) => `<option value="${k}"${c.source === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div></div>
-      <div class="champ"><label>Étiquettes <small>séparées par des virgules</small></label><input name="tags" value="${esc(c.tags.join(', '))}" maxlength="200"></div>
+      <div class="form-2"><div class="champ"><label>Société ou association</label><input name="societe" value="${esc(c.societe || '')}" maxlength="160"></div><div class="champ"><label>Adresse</label><input name="adresse" value="${esc(c.adresse || '')}" maxlength="160"></div></div>
+      <div class="form-2"><div class="champ"><label>Code postal</label><input name="cp" value="${esc(c.cp || '')}" maxlength="12" autocomplete="off"></div><div class="champ"><label>Ville</label><input name="ville" value="${esc(c.ville)}" maxlength="80"></div></div>
+      <div class="form-2"><div class="champ"><label>Comment il nous a connus</label><select name="source">${Object.entries(SOURCES).map(([k, v]) => `<option value="${k}"${c.source === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div><div class="champ"><label>Étiquettes <small>séparées par des virgules</small></label><input name="tags" value="${esc(c.tags.join(', '))}" maxlength="200"></div></div>
       <div class="champ"><label>Notes</label><textarea name="notes" maxlength="2000">${esc(c.notes)}</textarea></div>
       <label class="interrupteur"><input type="checkbox" name="newsletter" ${c.consentement.newsletter ? 'checked' : ''}><i></i><span>Accepte de recevoir les nouvelles de la saison${c.consentement.le ? ` <small class="discret">(depuis le ${dateCourte(c.consentement.le)}, ${esc(c.consentement.origine || '')})</small>` : ''}</span></label>
       <div class="boutons"><button class="btn btn--plein"><span>${I('coche')}Enregistrer</span></button></div></form>
       <div class="carte carte--plate" style="margin-top:22px;padding:18px"><h3 style="font-size:.92rem;font-weight:600;display:flex;gap:8px;align-items:center">${I('bouclier')}Droits de la personne</h3>
-        <p class="discret" style="margin:6px 0 14px">Client depuis le ${dateCourte(c.creeLe)}${c.wp.demandeIds.length ? ' · ' + pluriel(c.wp.demandeIds.length, 'demande') + ' reçue' + (c.wp.demandeIds.length > 1 ? 's' : '') + ' par le site' : ''}. Répondre sous un mois à toute demande d’accès ou d’effacement.</p>
+        <p class="discret" style="margin:6px 0 14px">${c.ancien ? 'Fiche reprise de l’ancien fichier clients le ' : 'Client depuis le '}${dateCourte(c.creeLe)}${c.wp.demandeIds.length ? ' · ' + pluriel(c.wp.demandeIds.length, 'demande') + ' reçue' + (c.wp.demandeIds.length > 1 ? 's' : '') + ' par le site' : ''}. Répondre sous un mois à toute demande d’accès ou d’effacement.</p>
         <div class="boutons"><button type="button" class="btn btn--verre btn--petit" data-act="rgpd-export" data-id="${c.id}"><span>${I('telecharger')}Exporter ses données</span></button><button type="button" class="btn btn--verre btn--petit" data-act="rgpd-anonymiser" data-id="${c.id}"><span>Anonymiser</span></button><button type="button" class="btn btn--danger btn--petit" data-act="rgpd-supprimer" data-id="${c.id}"><span>${I('corbeille')}Supprimer</span></button></div></div>`;
   }
   return `<div class="volet-tete"><button type="button" class="btn btn--verre btn--icone fermer" data-act="fermer-volet" aria-label="Fermer la fiche">${I('fermer')}</button>
-      <div class="fiche-id">${avatar(c, 'avatar--g')}<div style="min-width:0"><h2>${esc(nomC(c))}</h2><p>${esc([c.ville, SOURCES[c.source]].filter(Boolean).join(' · '))}</p></div></div>
-      <div class="fiche-puces">${st.segs.map((s) => `<span class="puce ${s === 'fidele' ? 'puce--plein' : s === 'relancer' ? 'puce--corail' : s === 'offreur' || s === 'reveiller' ? 'puce--ambre' : s === 'client' ? 'puce--halo' : ''}">${lib[s]}</span>`).join('')}${c.tags.map((t) => `<span class="puce">${esc(t)}</span>`).join('')}${c.consentement.newsletter ? '<span class="puce">Nouvelles de saison : oui</span>' : ''}</div>
+      <div class="fiche-id">${avatar(c, 'avatar--g')}<div style="min-width:0"><h2>${esc(nomC(c))}</h2><p>${esc([nomC(c) !== c.societe && c.societe, c.ville, SOURCES[c.source]].filter(Boolean).join(' · '))}</p></div></div>
+      <div class="fiche-puces"><span class="puce puce--${ACTIVITE}">${ACTIVITES[ACTIVITE].nom}</span>${st.segs.map((s) => `<span class="puce ${s === 'fidele' ? 'puce--plein' : s === 'relancer' ? 'puce--corail' : s === 'offreur' || s === 'reveiller' ? 'puce--ambre' : s === 'client' ? 'puce--halo' : ''}">${lib[s]}</span>`).join('')}${c.tags.map((t) => `<span class="puce">${esc(t)}</span>`).join('')}${c.consentement.newsletter ? '<span class="puce">Nouvelles de saison : oui</span>' : ''}</div>
       <div class="fiche-actions">${c.tel ? `<a class="btn btn--plein btn--petit" href="tel:${esc(normTel(c.tel))}"><span>${I('tel')}${esc(c.tel)}</span></a>` : ''}${c.email ? `<a class="btn btn--verre btn--petit" href="mailto:${esc(c.email)}"><span>${I('mail')}E-mail</span></a>` : ''}<button type="button" class="btn btn--verre btn--petit" data-act="tache-client" data-id="${c.id}"><span>${I('relances')}Relance</span></button></div>
-      <div class="fiche-stats"><div><b>${euros(st.ca)}</b><small>chiffre d’affaires</small></div><div><b>${st.realisees.length}${st.aVenir.length ? ` <span class="ambre" style="font-size:.8rem">+${st.aVenir.length}</span>` : ''}</b><small>sorties</small></div><div><b>${relatif(st.dernier)}</b><small>dernier contact</small></div></div>
+      <div class="fiche-stats"><div><b>${euros(st.ca)}</b><small>chiffre d’affaires</small></div><div><b>${st.realisees.length}${st.aVenir.length ? ` <span class="ambre" style="font-size:.8rem">+${st.aVenir.length}</span>` : ''}</b><small>sorties</small></div><div><b>${st.dernier ? relatif(st.dernier) : 'inconnu'}</b><small>dernier contact</small></div></div>
       <div class="onglets" role="tablist">${onglets.map(([k, l]) => `<button type="button" role="tab" aria-selected="${voletOnglet === k}" data-act="onglet" data-v="${k}">${l}</button>`).join('')}<span class="souligne"></span></div></div>
     <div class="volet-corps">${corps}</div>`;
 }

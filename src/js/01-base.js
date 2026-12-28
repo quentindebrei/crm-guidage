@@ -107,7 +107,7 @@ const rangEtape = (id) => ETAPES.findIndex((e) => e.id === id);
 const GAGNEES = ['confirmee', 'realisee', 'fidelisation'];
 const MOTIFS = ['Prix', 'Date indisponible', 'Météo ou crue', 'Plus de nouvelles', 'A choisi un autre guide', 'Autre'];
 const LIEUX = ['Gaillac', 'Albi', 'Montauban', 'Moissac', 'Saint-Nicolas-de-la-Grave'];
-const SOURCES = { site: 'Formulaire du site', telephone: 'Téléphone', mail: 'E-mail', google: 'Google / avis', bouche: 'Bouche-à-oreille', reseaux: 'Réseaux sociaux', bon: 'Bon cadeau reçu', salon: 'Salon, événement' };
+const SOURCES = { site: 'Formulaire du site', telephone: 'Téléphone', mail: 'E-mail', google: 'Google / avis', bouche: 'Bouche-à-oreille', reseaux: 'Réseaux sociaux', bon: 'Bon cadeau reçu', salon: 'Salon, événement', fichier: 'Ancien fichier clients' };
 const SUJETS = { sortie: 'Sortie', bon: 'Bon cadeau', question: 'Question' };
 const TYPES_INTER = {
   appel: { nom: 'Appel', ic: 'tel', c: '#C3D8C7' }, mail: { nom: 'E-mail', ic: 'mail', c: '#C3D8C7' }, sms: { nom: 'SMS', ic: 'message', c: '#C3D8C7' },

@@ -8,17 +8,18 @@
 /* Deux activités dans le même outil, chacune son carnet : guidage-silure et guidage-carnassier. */
 const ACTIVITES = { silure: { nom: 'Silure', entreprise: 'Guidage Silure', site: 'guidage-silure.com' }, carnassier: { nom: 'Carnassier', entreprise: 'Guidage Carnassier', site: 'guidage-carnassier.com' } };
 const ACTIVITE = (() => { try { const a = localStorage.getItem('ds-crm-activite'); return ACTIVITES[a] ? a : 'silure'; } catch (e) { return 'silure'; } })();
-const CLE = ACTIVITE === 'silure' ? 'ds-crm-v1' : 'ds-crm-v1-' + ACTIVITE;
+const cleDe = (a) => (a === 'silure' ? 'ds-crm-v1' : 'ds-crm-v1-' + a);
+const CLE = cleDe(ACTIVITE);
 let S = null;
 /** Délais des relances automatiques, réglables dans Réglages (valeurs par défaut ci-dessous). */
 const DELAIS = { rappel: 1, relance: 4, reveil: 10, perdus: 6, sauvegarde: 7 };
 const delai = (k) => (S?.reglages?.delais?.[k] ?? DELAIS[k]);
 
-function etatVierge() {
+function etatVierge(a = ACTIVITE) {
   return {
     version: 1,
     reglages: {
-      guide: 'Jean-Christophe', entreprise: ACTIVITES[ACTIVITE].entreprise, tel: '06 95 93 48 32',
+      guide: 'Jean-Christophe', entreprise: ACTIVITES[a].entreprise, tel: '06 95 93 48 32',
       tarifs: { solo: 250, duo: 180, groupe: 150, acc: 80 },
       objectifs: { ca: 4000, sorties: 12, avis: 8 },
       validiteBons: 12, conservationProspects: 36, delais: { ...DELAIS }
@@ -50,8 +51,10 @@ function normaliser(d) {
 const client = (id) => S.clients.find((c) => c.id === id);
 const opp = (id) => S.opps.find((o) => o.id === id);
 const bon = (id) => S.bons.find((b) => b.id === id);
-const nomC = (c) => (c ? (c.prenom + ' ' + c.nom).trim() : 'Client supprimé');
-const initiales = (c) => c ? ((c.prenom[0] || '') + (c.nom[0] || '')).toUpperCase() : '?';
+/** Nom affiché : la personne, sinon sa société (certaines fiches n'ont que l'une ou l'autre). */
+const nomC = (c) => (c ? (c.prenom + ' ' + c.nom).trim() || c.societe || c.email || 'Sans nom' : 'Client supprimé');
+const nomTri = (c) => ((c.nom || c.prenom || c.societe || '') + ' ' + (c.nom ? c.prenom : '')).trim();
+const initiales = (c) => c ? ((c.prenom[0] || '') + (c.nom[0] || '') || nomC(c)[0]).toUpperCase() : '?';
 function teinte(id) { const h = hash(id); return h % 6 === 0 ? 36 : 100 + (h % 70); }
 const avatar = (c, cls = '') => `<span class="avatar ${cls}" style="--h:${teinte(c?.id || 'x')}" aria-hidden="true">${esc(initiales(c))}</span>`;
 
@@ -112,12 +115,13 @@ function statsClient(c) {
   let ca = 0; for (const o of opps) if (o.sujet === 'sortie' && GAGNEES.includes(o.etape) && !o.bonId) ca += o.montant || 0;
   for (const b of achetes) ca += b.montant || 0;
   const inter = S.interactions.filter((i) => i.clientId === c.id);
-  let dernier = c.creeLe; for (const i of inter) if (i.le > dernier) dernier = i.le;
+  // Fiche reprise de l'ancien fichier : la date du dernier contact est inconnue, la date d'import n'en est pas un.
+  let dernier = c.ancien ? '' : c.creeLe; for (const i of inter) if (!i.interne && i.le > dernier) dernier = i.le;
   const derniereSortie = realisees.map((o) => o.dateSortie).sort().pop() || null;
   const enCours = opps.filter((o) => ['demande', 'echange'].includes(o.etape));
   const segs = [];
   if (realisees.length >= 2) segs.push('fidele');
-  if (realisees.length || aVenir.length) segs.push('client'); else segs.push('prospect');
+  if (realisees.length || aVenir.length || c.ancien) segs.push('client'); else segs.push('prospect');
   if (achetes.length) segs.push('offreur');
   const tachesRetard = S.taches.some((t) => !t.faite && t.clientId === c.id && t.echeance <= AUJ());
   if (enCours.length || tachesRetard) segs.push('relancer');
@@ -176,6 +180,7 @@ function journaliser(type, label, clientId = null, xp = XP[type] || 0, le = main
 }
 function interagir(clientId, type, resume, extra = {}) {
   const i = { id: uid('i'), clientId, type, resume, le: extra.le || maintenant(), sens: extra.sens || 'sortant', oppId: extra.oppId || null };
+  if (extra.interne) i.interne = true; // trace de gestion, pas un contact avec la personne
   S.interactions.push(i); return i;
 }
 
@@ -188,12 +193,52 @@ function decouperNom(n) { const p = String(n || '').trim().split(/\s+/); return 
 function creerClient(d) {
   const c = {
     id: uid('c'), prenom: d.prenom || '', nom: d.nom || '', email: d.email || '', tel: d.tel || '', ville: d.ville || '',
+    societe: d.societe || '', adresse: d.adresse || '', cp: d.cp || '',
     source: d.source || 'telephone', tags: d.tags || [], notes: d.notes || '', preference: d.preference || 'tel',
     consentement: { newsletter: !!d.newsletter, le: d.newsletter ? maintenant() : null, origine: d.newsletter ? 'CRM' : null },
     creeLe: d.creeLe || maintenant(), majLe: maintenant(), anonymise: false,
     wp: { userId: null, demandeIds: [] }
   };
+  if (d.ancien) c.ancien = true; // client d'avant le CRM : ni prospect, ni purgé
   S.clients.push(c); return c;
+}
+
+/* ── Étiquette Silure / Carnassier : un client appartient à un seul carnet ── */
+/** Tout ce qui concerne un client, copié pour être rangé dans l'autre carnet. */
+function paquetClient(c) {
+  const de = (l) => l.filter((x) => x.clientId === c.id); const opps = de(S.opps);
+  return JSON.parse(JSON.stringify({
+    client: c, opps, taches: de(S.taches), interactions: de(S.interactions), journal: de(S.journal),
+    bons: S.bons.filter((b) => b.acheteurId === c.id || (!b.acheteurId && b.beneficiaireId === c.id)), // un bon offert par quelqu'un d'autre reste chez l'acheteur
+    ecartees: S.meta.ecartees.filter((k) => [c.id, ...opps.map((o) => o.id)].includes(k.split(':').pop()))
+  }));
+}
+/** Range un paquet dans le carnet courant. Rejouable sans doublon ; fusionne si la personne y est déjà. */
+function recevoirPaquet(p, note) {
+  const la = client(p.client.id) || trouverClient(p.client); let c = la;
+  if (!la) { c = p.client; S.clients.push(c); }
+  else if (la.id !== p.client.id) {
+    for (const k of ['prenom', 'nom', 'email', 'tel', 'ville', 'societe', 'adresse', 'cp']) if (!la[k] && p.client[k]) la[k] = p.client[k];
+    if (p.client.notes && !la.notes.includes(p.client.notes)) la.notes = (la.notes ? la.notes + '\n' : '') + p.client.notes;
+    la.tags = [...new Set([...la.tags, ...p.client.tags])]; la.wp.demandeIds = [...new Set([...la.wp.demandeIds, ...p.client.wp.demandeIds])];
+    if (!la.consentement.le && p.client.consentement.le) la.consentement = p.client.consentement;
+    if (p.client.creeLe < la.creeLe) la.creeLe = p.client.creeLe;
+    if (p.client.ancien) la.ancien = true;
+  }
+  const vers = (id) => (id === p.client.id ? c.id : id);
+  const ajouter = (liste, l) => { const la2 = new Set(liste.map((x) => x.id)); for (const x of l) if (!la2.has(x.id)) liste.push(x); };
+  for (const k of ['opps', 'taches', 'interactions', 'journal']) ajouter(S[k], p[k].map((x) => ({ ...x, clientId: c.id })));
+  ajouter(S.bons, p.bons.map((b) => ({ ...b, acheteurId: vers(b.acheteurId), beneficiaireId: client(vers(b.beneficiaireId)) ? vers(b.beneficiaireId) : null })));
+  S.meta.ecartees = [...new Set([...S.meta.ecartees, ...p.ecartees])];
+  c.majLe = maintenant(); if (note) interagir(c.id, 'note', note, { interne: true });
+  return { id: c.id, fusion: !!la && la.id !== p.client.id };
+}
+/** Retire du carnet courant un client rangé dans l'autre. S.meta.importes garde ses identifiants : le site ne le recrée pas. */
+function retirerClient(id) {
+  for (const k of ['opps', 'taches', 'interactions', 'journal']) S[k] = S[k].filter((x) => x.clientId !== id);
+  S.bons = S.bons.filter((b) => !(b.acheteurId === id || (!b.acheteurId && b.beneficiaireId === id)));
+  for (const b of S.bons) if (b.beneficiaireId === id) b.beneficiaireId = null;
+  S.clients = S.clients.filter((x) => x.id !== id);
 }
 
 /* ── Dossiers (opportunités) ── */
@@ -227,7 +272,11 @@ function nettoyerTachesAuto(o, etapeQuittee) { S.taches = S.taches.filter((t) =>
 function recevoirDemandeSite(p, canal = 'site') {
   let c = (p.clientId && client(p.clientId)) || trouverClient(p); const nouveau = !c;
   if (!c) c = creerClient({ ...decouperNom(p.nom), email: p.email, tel: p.tel, source: canal === 'site' ? 'site' : (p.source || canal), preference: p.contact, creeLe: p.recu_le });
-  else { if (!c.email && p.email) c.email = p.email; if (!c.tel && p.tel) c.tel = p.tel; c.majLe = maintenant(); }
+  else {
+    if (!c.email && p.email) c.email = p.email; if (!c.tel && p.tel) c.tel = p.tel;
+    const n = decouperNom(p.nom); if (!c.prenom && c.nom && n.nom.toLowerCase() === c.nom.toLowerCase()) c.prenom = n.prenom; // l'ancien fichier n'avait pas les prénoms
+    c.majLe = maintenant();
+  }
   if (p.id) c.wp.demandeIds.push(p.id);
   const o = creerOpp({ clientId: c.id, sujet: p.sujet, pecheurs: +p.pecheurs || 1, accomp: +p.accomp || 0, jours: +p.jours || 1, dateSouhaitee: p.date, canal, message: p.message, wpId: p.id, page: p.page, creeLe: p.recu_le });
   const libSujet = { sortie: 'une sortie', bon: 'un bon cadeau', question: 'une question' }[o.sujet];
@@ -313,7 +362,7 @@ function exporterClient(c) {
   const st = statsClient(c);
   return {
     export: { le: maintenant(), responsable: S.reglages.entreprise, base: 'Article 15 et 20 du RGPD (accès et portabilité)' },
-    personne: { prenom: c.prenom, nom: c.nom, email: c.email, tel: c.tel, ville: c.ville, source: SOURCES[c.source] || c.source, consentement: c.consentement, notes: c.notes, creeLe: c.creeLe },
+    personne: { prenom: c.prenom, nom: c.nom, societe: c.societe || '', email: c.email, tel: c.tel, adresse: c.adresse || '', codePostal: c.cp || '', ville: c.ville, source: SOURCES[c.source] || c.source, consentement: c.consentement, notes: c.notes, creeLe: c.creeLe },
     dossiers: st.opps.map((o) => ({ sujet: o.sujet, etape: etape(o.etape).nom, formule: formule(o), montant: o.montant, dateSouhaitee: o.dateSouhaitee, dateSortie: o.dateSortie, lieu: o.lieu, creeLe: o.creeLe })),
     bonsAchetes: st.achetes.map((b) => ({ code: b.code, montant: b.montant, emisLe: b.emisLe, expireLe: b.expireLe, utiliseLe: b.utiliseLe })),
     echanges: S.interactions.filter((i) => i.clientId === c.id).map((i) => ({ le: i.le, type: TYPES_INTER[i.type]?.nom || i.type, resume: i.resume }))
@@ -321,7 +370,7 @@ function exporterClient(c) {
 }
 /** Anonymiser : garde les montants (obligations comptables), efface tout ce qui identifie la personne. */
 function anonymiser(c) {
-  Object.assign(c, { prenom: 'Client', nom: 'anonymisé', email: '', tel: '', ville: '', notes: '', tags: [], anonymise: true, consentement: { newsletter: false, le: null, origine: null }, majLe: maintenant() });
+  Object.assign(c, { prenom: 'Client', nom: 'anonymisé', email: '', tel: '', ville: '', societe: '', adresse: '', cp: '', notes: '', tags: [], anonymise: true, consentement: { newsletter: false, le: null, origine: null }, majLe: maintenant() });
   for (const i of S.interactions) if (i.clientId === c.id) i.resume = TYPES_INTER[i.type]?.nom || 'Échange';
   for (const o of S.opps) if (o.clientId === c.id) o.message = '';
   for (const b of S.bons) if (b.beneficiaireId === c.id) b.beneficiaire = 'Bénéficiaire anonymisé';

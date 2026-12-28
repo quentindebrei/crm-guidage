@@ -197,7 +197,7 @@ function ouvrirPalette() {
     const actions = [{ t: 'Nouvelle demande', fn: () => ouvrirDemande() }, { t: 'Émettre un bon cadeau', fn: () => ouvrirBon() }, { t: 'Nouvelle relance', fn: () => ouvrirTache() }].filter((a) => !q || a.t.toLowerCase().includes(q)).map((a) => ({ g: 'Actions', html: `<span class="avatar" style="--h:36">${I('plus')}</span><span class="txt"><b>${a.t}</b></span>`, fn: a.fn }));
     let cl = [], bo = [];
     if (q) {
-      cl = S.clients.filter((c) => [c.prenom + ' ' + c.nom, c.email, c.tel, normTel(c.tel), c.ville].join(' ').toLowerCase().includes(q)).slice(0, 7).map((c) => ({ g: 'Clients', html: `${avatar(c)}<span class="txt"><b>${esc(nomC(c))}</b><small>${esc([c.ville, c.tel, c.email].filter(Boolean).join(' · '))}</small></span>`, fn: () => ouvrirClient(c.id) }));
+      cl = S.clients.filter((c) => [c.prenom + ' ' + c.nom, c.societe, c.email, c.tel, normTel(c.tel), c.ville].join(' ').toLowerCase().includes(q)).slice(0, 7).map((c) => ({ g: 'Clients', html: `${avatar(c)}<span class="txt"><b>${esc(nomC(c))}</b><small>${esc([c.ville, c.tel, c.email].filter(Boolean).join(' · '))}</small></span>`, fn: () => ouvrirClient(c.id) }));
       bo = S.bons.filter((b) => (b.code + ' ' + b.beneficiaire).toLowerCase().includes(q)).slice(0, 5).map((b) => ({ g: 'Bons cadeaux', html: `<span class="avatar" style="--h:36">${I('cadeau')}</span><span class="txt"><b>${esc(b.code)}</b><small>${esc(b.beneficiaire)} · ${LIB_BON[statutBon(b)]}</small></span>`, fn: () => { location.hash = 'bons'; setTimeout(() => surligner('[data-bon="' + b.id + '"]'), 500); } }));
     }
     items = [...cl, ...bo, ...actions, ...pages]; actif = 0;
