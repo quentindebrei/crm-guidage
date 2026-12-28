@@ -2692,7 +2692,7 @@ function demarrer() {
    ────────────────────────────────────────────────────────────── */
 const NUAGE = window.DS_NUAGE && window.DS_NUAGE.url && window.DS_NUAGE.cle ? window.DS_NUAGE : null;
 let sb = null;
-const nuage = { version: 0, enCours: false, enAttente: false, minuteur: 0, etat: 'ok', relevePrevue: false, modifs: 0, envoyees: 0, utilisateur: null };
+const nuage = { version: 0, enCours: false, enAttente: false, minuteur: 0, etat: 'ok', relevePrevue: false, modifs: 0, envoyees: 0, utilisateur: null, releve: false, modifsReleve: 0, aRefaire: false };
 
 function etatNuage(etat, texte) {
   nuage.etat = etat;
@@ -2720,7 +2720,11 @@ async function pousser() {
   try {
     const { data, error } = await sb.rpc('enregistrer_carnet', { p_activite: ACTIVITE, p_donnees: S, p_version: nuage.version });
     if (error) throw error;
-    if (data === -1) { await conflit(); return; }
+    if (data === -1) {
+      // Seul le relevé du site est en jeu (aucune saisie du guide) : rien à arbitrer, relever() relit le carnet et recommence.
+      if (nuage.releve && nuage.modifs === nuage.modifsReleve) { nuage.aRefaire = true; return; }
+      await conflit(); return;
+    }
     nuage.version = data; nuage.envoyees = n; etatNuage('ok', 'Enregistré');
   } catch (e) {
     etatNuage('erreur', navigator.onLine ? 'Non enregistré, nouvel essai…' : 'Hors ligne');
@@ -2755,16 +2759,33 @@ async function recharger(forcer = false) {
   return false;
 }
 
-/** Relève la boîte aux lettres du site et importe les nouveautés (sans doublon). */
+/**
+ * Relève la boîte aux lettres du site et importe les nouveautés (sans doublon).
+ * Si une autre fenêtre du CRM enregistre au même moment, on relit le carnet et on réimporte. Un élément n'est
+ * marqué « traité » qu'une fois présent dans le carnet enregistré : une demande ne peut pas se perdre.
+ */
 async function relever() {
-  if (S.meta.demo) return;
-  const { data, error } = await sb.from('evenements_site').select('id, type, donnees').eq('activite', ACTIVITE).is('traite_le', null).order('recu_le').limit(500);
-  if (error || !data?.length) return;
-  const d = { format: FORMAT_IMPORT, version: 1, source: 'site', demandes: [], bons: [], paiements: [] };
-  for (const e of data) (d[e.type + 's'] || []).push(e.donnees);
-  await importerFichierSite(d, true);
-  await pousserMaintenant();
-  if (nuage.etat === 'ok') await sb.from('evenements_site').update({ traite_le: new Date().toISOString() }).eq('activite', ACTIVITE).in('id', data.map((e) => e.id));
+  if (S.meta.demo || nuage.releveEnCours) return;
+  nuage.releveEnCours = true;
+  try {
+    if (nuage.modifs !== nuage.envoyees || nuage.enCours) await attendreEnregistrement(); // d'abord les saisies du guide
+    for (let k = 0; k < 5; k++) {
+      const { data, error } = await sb.from('evenements_site').select('id, type, donnees').eq('activite', ACTIVITE).is('traite_le', null).order('recu_le').limit(500);
+      if (error || !data?.length) return;
+      const d = { format: FORMAT_IMPORT, version: 1, source: 'site', demandes: [], bons: [], paiements: [] };
+      for (const e of data) (d[e.type + 's'] || []).push(e.donnees);
+      const libre = nuage.modifs === nuage.envoyees; // pas de saisie arrivée entre-temps
+      await importerFichierSite(d, true);
+      Object.assign(nuage, { releve: libre, modifsReleve: nuage.modifs, aRefaire: false });
+      const version = nuage.version;
+      await attendreEnregistrement(); nuage.releve = false;
+      if (nuage.aRefaire) { nuage.aRefaire = false; if (nuage.modifs !== nuage.modifsReleve) return; await recharger(true); continue; }
+      if (nuage.version !== version + 1) continue; // conflit arbitré par le guide : on vérifie que l'import y est bien
+      await sb.from('evenements_site').update({ traite_le: new Date().toISOString() }).eq('activite', ACTIVITE).in('id', data.map((e) => e.id));
+      return;
+    }
+  } catch (e) { /* hors ligne ou carnet occupé : les éléments restent dans la boîte et seront relevés au prochain retour */ }
+  finally { nuage.releve = false; nuage.releveEnCours = false; }
 }
 /** Envoie tout de suite ce qui attend. Sans modification en attente, rien n'est envoyé : sinon un simple changement d'onglet créerait de faux conflits ailleurs. */
 async function pousserMaintenant() { clearTimeout(nuage.minuteur); if (nuage.modifs !== nuage.envoyees || nuage.enCours) await pousser(); }
@@ -2772,7 +2793,8 @@ async function pousserMaintenant() { clearTimeout(nuage.minuteur); if (nuage.mod
 /** Attend que ce qui est affiché soit bien enregistré en ligne ; échoue sinon. */
 async function attendreEnregistrement() {
   await pousserMaintenant();
-  for (let k = 0; k < 50 && (nuage.enCours || nuage.etat === 'attente'); k++) await new Promise((r) => setTimeout(r, 200));
+  for (let k = 0; k < 50 && !nuage.aRefaire && (nuage.enCours || nuage.etat === 'attente'); k++) await new Promise((r) => setTimeout(r, 200));
+  if (nuage.aRefaire) return; // relevé du site à recommencer : voir relever()
   if (nuage.etat !== 'ok' || nuage.enCours) throw new Error('carnet non enregistré');
 }
 
