@@ -598,6 +598,12 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.85)}
 @media (max-width:640px){.etat-nuage{font-size:0;padding:6px}.etat-nuage::before{margin:0}}
 .etat-nuage+.recherche{margin-left:0}
 
+.bloc-mail{display:grid;gap:14px;padding:16px;border-radius:16px;background:rgba(4,9,8,.35);border:1px solid rgba(243,245,241,.08)}
+.bloc-mail [hidden]{display:none}
+.bloc-mail b{font-weight:600;color:var(--ecume);overflow-wrap:anywhere}
+.bloc-mail textarea{min-height:210px;line-height:1.55}
+.mail-etat{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:4px}
+
 .devis-site{flex:1 1 100%;margin-top:4px;padding:12px 14px;border-radius:12px;background:rgba(4,9,8,.35);border:1px solid rgba(243,245,241,.08);display:grid;gap:5px;font-size:.78rem;color:var(--texte-2)}
 .devis-site b{font-weight:600;color:var(--ecume);font-size:.76rem}
 .devis-site span{display:flex;justify-content:space-between;gap:14px}
