@@ -651,6 +651,38 @@ html[data-activite="carnassier"] .activites button[aria-pressed="true"]{backgrou
 .puce--silure{background:rgba(243,245,241,.14);color:var(--ecume);border-color:rgba(243,245,241,.3)}
 .puce--carnassier{background:rgba(232,131,58,.18);color:#f5a86c;border-color:rgba(232,131,58,.4)}
 @media (max-width:980px){.activites--barre{display:flex;margin:0 0 0 auto;flex:0 0 auto}.activites--barre button{flex:0 0 auto;padding:6px 10px;font-size:.72rem}.barre h1{font-size:1.05rem}.activites--barre~.etat-nuage{margin-left:0}}
+.cadre-mail{display:block;width:100%;height:420px;border:0;border-radius:14px;background:rgba(4,9,8,.35);pointer-events:none}
+.alerte-mail{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:12px;background:rgba(229,143,123,.12);border:1px solid rgba(229,143,123,.3);font-size:.8rem;line-height:1.5;color:var(--ecume)}
+.alerte-mail[hidden]{display:none}
+.alerte-mail .i{flex:none;width:17px;height:17px;margin-top:2px;color:var(--corail)}
+.alerte-mail a{color:inherit}
+.segments-mail{display:flex;gap:4px;width:fit-content;max-width:100%;margin-bottom:20px;padding:4px;border-radius:14px;background:rgba(4,9,8,.4);border:1px solid rgba(243,245,241,.08)}
+.segments-mail button{padding:9px 16px;border-radius:10px;font-size:.82rem;line-height:1.25;color:var(--texte-2);transition:background .25s,color .25s}
+.segments-mail button:hover{color:var(--ecume)}
+.segments-mail button[aria-selected="true"]{background:rgba(195,216,199,.16);color:var(--ecume);font-weight:500}
+.editeur-mail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px;align-items:start}
+.editeur-mail>div{min-width:0}
+.editeur-mail [hidden]{display:none}
+.editeur-mail textarea{min-height:300px;line-height:1.55}
+.apercu-mail{display:grid;gap:12px}
+.apercu-mail b{font-weight:500;color:var(--ecume);overflow-wrap:anywhere}
+.balises{display:flex;flex-wrap:wrap;gap:6px}
+.balises button{padding:5px 10px;border-radius:99px;font-size:.74rem;color:var(--halo);background:rgba(195,216,199,.09);border:1px solid rgba(195,216,199,.2);transition:background .2s}
+.balises button:hover,.balises button:focus-visible{background:rgba(195,216,199,.22)}
+.logo-mail{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.logo-mail .vignette{display:grid;place-items:center;width:84px;height:84px;padding:8px;border-radius:14px;border:1px solid var(--verre-bord)}
+.logo-mail img{max-width:100%;max-height:100%}
+.champ input[type=range]{height:28px;padding:0;background:none;border:0;box-shadow:none;accent-color:var(--halo)}
+.couleurs-mail{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.couleurs-mail label{display:flex;align-items:center;gap:12px;padding:9px 12px;border-radius:12px;background:rgba(4,9,8,.4);border:1px solid var(--verre-bord);font-size:.8rem;cursor:pointer}
+.couleurs-mail input{flex:none;width:34px;height:34px;padding:0;border:0;border-radius:9px;background:none;cursor:pointer}
+.couleurs-mail input::-webkit-color-swatch-wrapper{padding:0}
+.couleurs-mail input::-webkit-color-swatch{border:1px solid rgba(243,245,241,.25);border-radius:9px}
+.couleurs-mail small{display:block;font-size:.72rem;color:var(--texte-3)}
+.toast-actions{display:grid;gap:8px;margin-left:auto;flex:none;justify-items:end}
+.toast-actions button{margin:0;padding:4px 0}
+@media (max-width:1100px){.editeur-mail{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.segments-mail{width:100%}.segments-mail button{flex:1;padding:9px 6px;font-size:.76rem}}
 
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
@@ -855,7 +887,7 @@ function fetesAVenir(depuis = AUJ()) {
 }
 
 /* Gamification : barème transparent (affiché dans « Progression »). */
-const XP = { demande: 5, note: 3, tache: 10, echange: 15, confirmee: 40, realisee: 25, avis: 20, fidelisation: 20, bon: 35, bonUtilise: 15 };
+const XP = { demande: 5, note: 3, tache: 10, echange: 15, confirmee: 40, realisee: 25, avis: 20, avisRecu: 20, bon: 35, bonUtilise: 15 };
 const NIVEAUX = [
   { xp: 0, nom: 'Remous' }, { xp: 150, nom: 'Courant' }, { xp: 400, nom: 'Dérive' }, { xp: 800, nom: 'Veine d’eau' },
   { xp: 1400, nom: 'Fosse' }, { xp: 2200, nom: 'Grand bras' }, { xp: 3200, nom: 'Seigneur du Tarn' }, { xp: 4500, nom: 'Légende' }
@@ -909,6 +941,9 @@ function charger() {
 /** Complète une base enregistrée par une version antérieure de l'outil (nouveaux réglages, nouvelles clés). */
 function normaliser(d, a = ACTIVITE) {
   d.reglages = d.reglages || {}; d.reglages.delais = { ...DELAIS, ...(d.reglages.delais || {}) };
+  const rg = d.reglages; // un seul modèle réglable avant le 28/12/2026 ({nom} y donnait le nom complet)
+  if (rg.mailObjet || rg.mailCorps) rg.mails = { ...rg.mails, confirmation: { ...(rg.mailObjet && { objet: rg.mailObjet.replaceAll('{nom}', '{client}') }), ...(rg.mailCorps && { corps: rg.mailCorps.replaceAll('{nom}', '{client}') }), ...rg.mails?.confirmation } };
+  delete rg.mailObjet; delete rg.mailCorps;
   d.meta = { ecartees: [], badges: [], niveau: 0, ...(d.meta || {}) };
   if (!Array.isArray(d.meta.importes)) d.meta.importes = [];
   /* Avant le 28/12/2026 : « Confirmation envoyée » était noté alors qu'aucun e-mail ne partait, et les séjours carnassier recevaient un secteur silure. */
@@ -1191,7 +1226,12 @@ function appliquerEtape(o, cible, extra = {}) {
     interagir(o.clientId, 'sortie', 'Sortie réalisée' + (o.lieu ? ' à ' + o.lieu : '') + ' (' + formule(o) + ')', { oppId: o.id, le });
     if (!o.avisDemande) creerTache({ titre: 'Demander un avis Google à ' + n, type: 'avis', clientId: o.clientId, oppId: o.id, echeance: plusJours(le.slice(0, 10), 1), cle: 'avis:' + o.id, auto: 'realisee', creeLe: le });
   }
-  if (cible === 'fidelisation' && !o.avisRecu) { o.avisRecu = le.slice(0, 10); if (!o.avisDemande) o.avisDemande = o.avisRecu; interagir(o.clientId, 'avis', 'Avis Google reçu', { oppId: o.id, le }); }
+}
+function recevoirAvis(o, le = maintenant()) {
+  if (o.avisRecu) return;
+  o.avisRecu = le.slice(0, 10); if (!o.avisDemande) o.avisDemande = o.avisRecu;
+  interagir(o.clientId, 'avis', 'Avis Google reçu', { oppId: o.id, le });
+  journaliser('avis', 'Avis reçu de ' + nomC(client(o.clientId)), o.clientId, XP.avisRecu, le);
 }
 function demanderAvis(o, le = maintenant()) {
   if (o.avisDemande) return;
@@ -1517,7 +1557,7 @@ function genererDemo() {
     const e1 = plusJours(cree.slice(0, 10), 1) + 'T19:00';
     parcours(o, [['echange', e1], ['confirmee', plusJours(cree.slice(0, 10), 3) + 'T12:00', { dateSortie: dS, lieu: pick(LIEUX) }], ['realisee', dS + 'T18:30']]);
     interagir(c.id, 'note', pick(prisesTxt), { oppId: o.id, le: dS + 'T19:00' });
-    if (!extra.sansAvis && off <= -4) { demanderAvis(o, plusJours(dS, 1) + 'T09:30'); if (off <= -25 && R() < 0.7) appliquerEtape(o, 'fidelisation', { le: plusJours(dS, entre(2, 6)) + 'T20:15' }); }
+    if (!extra.sansAvis && off <= -4) { demanderAvis(o, plusJours(dS, 1) + 'T09:30'); if (off <= -25 && R() < 0.7) { const le = plusJours(dS, entre(2, 6)) + 'T20:15'; appliquerEtape(o, 'fidelisation', { le }); recevoirAvis(o, le); } }
     return o;
   };
   [-3, -9, -14, -24, -38, -52, -75, -100, -130, -160, -200].forEach((off, k) => {
@@ -1611,7 +1651,7 @@ const VUES = {
   relances: { titre: 'Relances', ic: 'relances', rendu: () => vRelances() },
   bons: { titre: 'Bons cadeaux', ic: 'cadeau', rendu: () => vBons() },
   progression: { titre: 'Progression', ic: 'trophee', rendu: () => vProgression() },
-  reglages: { titre: 'Réglages', ic: 'reglages', rendu: () => vReglages() }
+  reglages: { titre: 'Réglages', ic: 'reglages', rendu: () => vReglages(), apres: () => brancherReglages() }
 };
 let vueCourante = null;
 const dernierClic = { x: innerWidth / 2, y: innerHeight / 2 };
@@ -1624,7 +1664,9 @@ function afficher() {
   else monter(r, r !== vueCourante);
   fermerFeuille();
 }
+let reglagesEnCours = false;
 function monter(r, entree) {
+  reglagesEnCours = false;
   const vue = $('#vue'); const y = scrollY;
   vue.innerHTML = VUES[r].rendu();
   vue.classList.remove('sort');
@@ -1637,8 +1679,8 @@ function monter(r, entree) {
   } else { animer(vue, false); scrollTo(0, y); }
   vueCourante = r; majNav(); VUES[r].apres?.();
 }
-/** Après chaque modification : la vue se met à jour sur place, sans rejouer l'entrée. */
-function rafraichir() { if (vueCourante) monter(vueCourante, false); majVolet(); majNav(); }
+/** Après chaque modification : la vue se met à jour sur place, sans rejouer l'entrée. Des réglages en cours de saisie ne sont pas effacés. */
+function rafraichir() { if (vueCourante && !(vueCourante === 'reglages' && reglagesEnCours)) monter(vueCourante, false); majVolet(); majNav(); }
 
 /* ── Jauges, barres et compteurs : animés à l'entrée, posés instantanément ensuite ── */
 function anneau(p, centre, c = 'var(--halo)') {
@@ -1744,13 +1786,14 @@ function confirmer({ titre, texte, ok = 'Confirmer', danger = false }) {
 }
 
 /* ── Toasts ── */
-function toast(titre, { sous = '', ic = 'coche', or = false, action = null, duree = 4500 } = {}) {
+function toast(titre, { sous = '', ic = 'coche', or = false, action = null, duree = 4500 } = {}) { // action : une, ou une liste
+  const actions = [action].flat().filter(Boolean);
   const t = document.createElement('div'); t.className = 'toast' + (or ? ' or' : ''); t.setAttribute('role', 'status');
-  t.innerHTML = `<span class="ic">${I(ic)}</span><div><b>${esc(titre)}</b>${sous ? `<small>${esc(sous)}</small>` : ''}</div>${action ? `<button type="button">${esc(action.lib)}</button>` : ''}`;
+  t.innerHTML = `<span class="ic">${I(ic)}</span><div><b>${esc(titre)}</b>${sous ? `<small>${esc(sous)}</small>` : ''}</div>${actions.length ? `<span class="toast-actions">${actions.map((a) => `<button type="button">${esc(a.lib)}</button>`).join('')}</span>` : ''}`;
   const zone = $('.toasts'); zone.append(t);
   while (zone.children.length > 3) zone.firstElementChild.remove();
   const partir = () => { t.classList.add('sort'); setTimeout(() => t.remove(), 400); };
-  if (action) t.querySelector('button').addEventListener('click', () => { action.fn(); partir(); });
+  $$('button', t).forEach((b, i) => b.addEventListener('click', () => { actions[i].fn(); partir(); }));
   setTimeout(partir, duree);
 }
 /** Toute modification passe par ici : sauvegarde, mise à jour de l'écran, annulation possible, récompenses. */
@@ -1936,11 +1979,14 @@ function ficheK(o) {
   if (o.etape === 'confirmee' && o.dateSortie) { const j = ecart(auj, o.dateSortie); alerte = `<span class="puce puce--halo">${j === 0 ? "aujourd'hui" : j < 0 ? 'à clôturer' : 'J-' + j}</span>`; }
   if (o.etape === 'realisee' && o.sujet !== 'sortie') alerte = '<span class="puce puce--halo">bon émis</span>';
   else if (o.etape === 'realisee') alerte = o.avisDemande ? '<span class="puce">avis demandé</span>' : '<span class="puce puce--ambre">avis à demander</span>';
-  if (o.etape === 'fidelisation') alerte = `<span class="puce puce--halo">${I('etoile')}avis reçu</span>`;
+  if (o.etape === 'fidelisation') alerte = o.avisRecu ? `<span class="puce puce--halo">${I('etoile')}avis reçu</span>` : o.avisDemande ? '<span class="puce">avis demandé</span>' : '<span class="puce puce--ambre">avis à demander</span>';
   const quand = o.dateSortie ? jourSemaine(o.dateSortie) + ' ' + dateCourte(o.dateSortie) : o.dateSouhaitee ? 'souhaitée ' + dateCourte(o.dateSouhaitee) : 'date libre';
   const i = rangEtape(o.etape); const suiv = ETAPES[i + 1];
   let bouton = '';
-  if (o.sujet === 'sortie' && o.etape === 'realisee' && !o.avisDemande) bouton = `<button type="button" class="avancer" data-act="avis" data-id="${o.id}" title="Demander un avis Google" aria-label="Demander un avis Google">${I('etoile')}</button>`;
+  const etoile = (act, lib) => `<button type="button" class="avancer" data-act="${act}" data-id="${o.id}" title="${lib}" aria-label="${lib}">${I('etoile')}</button>`;
+  if (o.sujet === 'sortie' && o.etape === 'fidelisation' && !o.avisRecu) bouton = o.avisDemande ? etoile('avis-recu', 'Avis reçu : le noter') : mailPossible(o, c) ? etoile('mail-avis', 'Envoyer le remerciement et la demande d’avis') : etoile('avis', 'Noter l’avis comme demandé');
+  else if (o.sujet === 'sortie' && o.etape === 'realisee' && !o.avisDemande && mailPossible(o, c)) bouton = etoile('avancer', 'Remercier et demander un avis');
+  else if (o.sujet === 'sortie' && o.etape === 'realisee' && !o.avisDemande) bouton = `<button type="button" class="avancer" data-act="avis" data-id="${o.id}" title="Demander un avis Google" aria-label="Demander un avis Google">${I('etoile')}</button>`;
   else if (suiv && (o.sujet === 'sortie' || i < 2)) bouton = `<button type="button" class="avancer" data-act="avancer" data-id="${o.id}" title="Passer à « ${suiv.nom} »" aria-label="Passer à ${suiv.nom}">${I('fleche')}</button>`;
   return `<article class="fiche-k" data-opp="${o.id}" tabindex="0" aria-label="${esc(nomC(c))}, ${esc(etape(o.etape).nom)}">
     <div class="haut">${avatar(c)}<b>${esc(nomC(c))}</b></div>
@@ -2012,7 +2058,7 @@ function suggestions() {
     const c = client(o.clientId); if (!c) continue; const n = nomC(c);
     if (o.etape === 'demande' && heuresDepuis(o.creeLe) > delai('rappel') * 24 && ok('rappel:' + o.id)) out.push({ cle: 'rappel:' + o.id, u: 3, ic: 'tel', titre: 'Rappeler ' + n, sous: 'Demande reçue ' + relatif(o.creeLe) + ' : promesse de rappel sous 48 h', tache: { titre: 'Rappeler ' + n, type: 'appel', clientId: c.id, oppId: o.id, auto: 'demande' } });
     if (o.etape === 'echange' && ecart(o.etapeLe.slice(0, 10), auj) > delai('relance') && ok('relance:' + o.id)) out.push({ cle: 'relance:' + o.id, u: 2, ic: 'tel', titre: 'Relancer ' + n + ' sur sa sortie', sous: 'Sans nouvelles depuis ' + ecart(o.etapeLe.slice(0, 10), auj) + ' jours', tache: { titre: 'Relancer ' + n + ' sur sa sortie', type: 'appel', clientId: c.id, oppId: o.id, auto: 'echange' } });
-    if (o.etape === 'realisee' && !o.avisDemande && ok('avis:' + o.id)) out.push({ cle: 'avis:' + o.id, u: 2, ic: 'etoile', titre: 'Demander un avis Google à ' + n, sous: 'Sortie du ' + dateCourte(o.dateSortie) + ' : c’est le bon moment, le souvenir est frais', avis: o.id });
+    if (o.etape === 'realisee' && !o.avisDemande && ok('avis:' + o.id)) out.push({ cle: 'avis:' + o.id, u: 2, ic: 'etoile', titre: 'Demander un avis Google à ' + n, sous: 'Sortie du ' + dateCourte(o.dateSortie) + ' : c’est le bon moment, le souvenir est frais', avis: o.id, mail: mailPossible(o, c) });
   }
   for (const b of S.bons) if (statutBon(b) === 'bientot' && ok('bon:' + b.id)) { const a = client(b.acheteurId); out.push({ cle: 'bon:' + b.id, u: 2, ic: 'cadeau', titre: 'Prévenir ' + (b.beneficiaire || 'le bénéficiaire') + ' : son bon expire le ' + dateCourte(b.expireLe), sous: 'Bon ' + b.code + (a ? ', offert par ' + nomC(a) : '') + '. Un bon non utilisé, c’est un client perdu.', tache: { titre: 'Prévenir ' + b.beneficiaire + ' (bon ' + b.code + ')', type: 'bon', clientId: b.beneficiaireId || b.acheteurId, bonId: b.id } }); }
   for (const c of S.clients) { const st = statsClient(c); if (st.segs.includes('reveiller') && ok('reveil:' + c.id)) out.push({ cle: 'reveil:' + c.id, u: 1, ic: 'vague', titre: 'Proposer une nouvelle sortie à ' + nomC(c), sous: 'Dernière sortie ' + dateCourte(st.derniereSortie) + ', il y a ' + Math.round(ecart(st.derniereSortie, auj) / 30) + ' mois', tache: { titre: 'Proposer une nouvelle sortie à ' + nomC(c), type: 'appel', clientId: c.id } }); }
@@ -2054,10 +2100,10 @@ function vRelances() {
     </div><div class="pile">
       <div class="carte"><div class="carte-tete"><h2>Suggestions</h2><span class="discret" style="margin-left:auto">Détectées dans vos dossiers</span></div>
         <div class="liste">${sug.slice(0, 8).map((s) => `<div class="suggestion" data-sug="${esc(s.cle)}"><span class="ic">${I(s.ic)}</span><span class="txt"><b>${esc(s.titre)}</b><small>${esc(s.sous)}</small></span>
-          <button type="button" class="btn btn--verre btn--petit" data-act="${s.avis ? 'avis' : 'sug-ok'}" data-id="${s.avis || esc(s.cle)}"><span>${s.avis ? 'C’est fait' : 'Planifier'}</span></button>
+          <button type="button" class="btn btn--verre btn--petit" data-act="${s.mail ? 'avancer' : s.avis ? 'avis' : 'sug-ok'}" data-id="${s.avis || esc(s.cle)}"><span>${s.mail ? 'Remercier' : s.avis ? 'C’est fait' : 'Planifier'}</span></button>
           <button type="button" class="btn btn--verre btn--icone" style="width:30px;height:30px" data-act="sug-non" data-id="${esc(s.cle)}" aria-label="Ignorer" title="Ignorer">${I('fermer')}</button></div>`).join('') || vide('Rien à signaler : vos dossiers sont suivis.', 'coche')}</div>
         ${sug.length > 8 ? `<p class="discret" style="margin-top:10px">${sug.length - 8} autres suggestions apparaîtront ensuite.</p>` : ''}</div>
-      <div class="carte carte--plate"><h3 style="font-size:.9rem;font-weight:600;margin-bottom:8px">Automatismes</h3><p class="discret" style="line-height:1.7">Chaque demande crée un rappel à J+${delai('rappel')}. Un devis sans réponse est relancé à J+${delai('relance')}. La veille d’une sortie, une préparation est planifiée ; le lendemain, la demande d’avis Google. Un client sans sortie depuis ${delai('reveil')} mois est à réveiller, un prospect perdu est reproposé ${delai('perdus')} mois plus tard. Délais modifiables dans Réglages ; les relances devenues sans objet disparaissent toutes seules.</p></div>
+      <div class="carte carte--plate"><h3 style="font-size:.9rem;font-weight:600;margin-bottom:8px">Automatismes</h3><p class="discret" style="line-height:1.7">Chaque demande crée un rappel à J+${delai('rappel')}. Un devis sans réponse est relancé à J+${delai('relance')}. La veille d’une sortie, une préparation est planifiée ; le lendemain, la demande d’avis Google, qui part par e-mail quand le dossier passe dans « Avis & fidélité ». Un client sans sortie depuis ${delai('reveil')} mois est à réveiller, un prospect perdu est reproposé ${delai('perdus')} mois plus tard. Délais modifiables dans Réglages ; les relances devenues sans objet disparaissent toutes seules.</p></div>
     </div></section>`;
 }
 
@@ -2125,7 +2171,7 @@ function vProgression() {
       <div class="badges">${bs.map((b) => `<div class="badge${b.gagne ? ' gagne' : ''}"><div class="medaille">${I(b.ic)}</div><b>${esc(b.nom)}</b><p>${esc(b.desc)}</p>${b.gagne ? '<small class="ambre">Débloqué</small>' : barre(b.p) + `<small>${Math.min(b.v, b.cible)} / ${b.cible}</small>`}</div>`).join('')}</div></section>
     <section class="grille g-2">
       <div class="carte journal"><div class="carte-tete"><h2>Dernières actions</h2></div><div class="liste">${journal.map((j) => `<div class="ligne"><span class="txt"><b>${esc(j.label)}</b><small>${relatif(j.le)}</small></span><span class="fin">+${j.xp} XP</span></div>`).join('') || vide('Vos actions apparaîtront ici.', 'trophee')}</div></div>
-      <div class="carte carte--plate"><div class="carte-tete"><h2>Barème</h2></div><div class="liste">${[['Sortie confirmée', XP.confirmee], ['Bon cadeau vendu', XP.bon], ['Sortie réalisée', XP.realisee], ['Avis Google demandé', XP.avis], ['Avis reçu', XP.fidelisation], ['Devis ou premier échange', XP.echange], ['Bon cadeau transformé en sortie', XP.bonUtilise], ['Relance faite', XP.tache], ['Demande saisie à la main', XP.demande], ['Note ajoutée', XP.note]].map(([l, x]) => `<div class="ligne"><span class="txt"><b>${l}</b></span><span class="fin ambre">+${x} XP</span></div>`).join('')}</div>
+      <div class="carte carte--plate"><div class="carte-tete"><h2>Barème</h2></div><div class="liste">${[['Sortie confirmée', XP.confirmee], ['Bon cadeau vendu', XP.bon], ['Sortie réalisée', XP.realisee], ['Avis Google demandé', XP.avis], ['Avis reçu', XP.avisRecu], ['Devis ou premier échange', XP.echange], ['Bon cadeau transformé en sortie', XP.bonUtilise], ['Relance faite', XP.tache], ['Demande saisie à la main', XP.demande], ['Note ajoutée', XP.note]].map(([l, x]) => `<div class="ligne"><span class="txt"><b>${l}</b></span><span class="fin ambre">+${x} XP</span></div>`).join('')}</div>
         <p class="discret" style="margin-top:12px">Les points récompensent ce qui fait vivre l’activité, jamais le simple fait d’ouvrir l’outil.</p></div>
     </section>`;
 }
@@ -2137,8 +2183,7 @@ function vReglages() {
   return `<form class="reglages" id="form-reglages">
     <div class="carte"><h2>Entreprise</h2><p>Utilisé dans les messages et les exports.</p><div class="form">
       <div class="form-2">${champ('Prénom du guide', 'guide', r.guide, 'text', 'maxlength="40"')}${champ('Téléphone', 'tel', r.tel, 'tel')}</div>${champ('Nom commercial', 'entreprise', r.entreprise, 'text')}</div></div>
-    ${URL_MAIL && NUAGE ? `<div class="carte" style="grid-column:1/-1"><h2>${I('mail')} E-mail de confirmation</h2><p>Texte proposé quand vous confirmez une sortie ; vous le relisez toujours avant l’envoi. Variables : {prenom} {dates} {pecheurs} {accompagnants} {nuits} {montant} {guide} {tel} {entreprise}. Une ligne dont la variable est vide disparaît. Videz un champ pour retrouver le texte d’origine.</p><div class="form">
-      ${champ('Objet', 'mailObjet', modeleMail().objet, 'text', 'maxlength="180"')}<div class="champ"><label for="rg-mailCorps">Message</label><textarea id="rg-mailCorps" name="mailCorps" rows="14" maxlength="5000">${esc(modeleMail().corps)}</textarea></div></div></div>` : ''}
+    ${blocReglagesMails()}
     <div class="carte"><h2>Tarifs par jour</h2><p>Ils servent aux demandes saisies à la main. Celles du site arrivent avec leur propre devis, qui fait foi.</p><div class="form-2">
       ${champ('1 pêcheur (forfait)', 't-solo', t.solo, 'number', 'min="0" step="5"')}${champ('2 pêcheurs (par personne)', 't-duo', t.duo, 'number', 'min="0" step="5"')}${champ('3 à 6 pêcheurs (par personne)', 't-groupe', t.groupe, 'number', 'min="0" step="5"')}${champ('Accompagnant non pêcheur', 't-acc', t.acc, 'number', 'min="0" step="5"')}</div></div>
     <div class="carte"><h2>Objectifs mensuels</h2><p>Ils alimentent les cadrans du tableau de bord et le badge « Mois plein ».</p><div class="form-3">
@@ -2175,6 +2220,11 @@ function vReglages() {
 
 /* ═════════ Fiche client (volet) ═════════ */
 let voletClient = null, voletOnglet = 'activite';
+/** E-mail du moment pour un dossier : confirmation avant la sortie, remerciement après. */
+function etatMail(o) {
+  const avis = o.etape !== 'confirmee'; const le = avis ? o.mailAvis : o.mailConfirme;
+  return `<div class="mail-etat">${le ? `<span class="puce puce--halo">${I('mail')}${avis ? 'Remerciement envoyé' : 'Confirmation envoyée'} ${relatif(le)}</span>` : ''}<button type="button" class="btn btn--verre btn--petit" data-act="${avis ? 'mail-avis' : 'mail-confirmation'}" data-id="${o.id}"><span>${I('mail')}${le ? 'Renvoyer' : avis ? 'Remercier et demander un avis' : 'Écrire la confirmation'}</span></button></div>`;
+}
 /** Étiquette Silure / Carnassier (deux cases, une seule cochée). */
 const selecteurActivite = (nom, val = ACTIVITE) => `<div class="activites activites--choix">${Object.entries(ACTIVITES).map(([k, v]) => `<label data-a="${k}"><input type="radio" name="${nom}" value="${k}"${k === val ? ' checked' : ''}><span>${v.nom}</span></label>`).join('')}</div>`;
 function rendreVolet() {
@@ -2191,7 +2241,7 @@ function rendreVolet() {
       <div class="chrono">${inter.map((i) => { const T = TYPES_INTER[i.type] || TYPES_INTER.note; return `<div class="evt" style="--c:${T.c}"><b>${T.nom}${i.sens === 'entrant' ? ' reçu' : ''}</b><p>${esc(i.resume)}</p><small>${relatif(i.le)} · ${dateCourte(i.le)} à ${i.le.slice(11, 16).replace(':', ' h ')}</small></div>`; }).join('') || vide('Aucun échange pour l’instant.', 'message')}</div>`;
   } else if (voletOnglet === 'dossiers') {
     corps = `<div class="liste">${[...st.opps].sort((a, b) => b.creeLe.localeCompare(a.creeLe)).map((o) => { const e = etape(o.etape); return `<div class="ligne" style="flex-wrap:wrap"><span class="txt"><b>${SUJETS[o.sujet]}${o.sujet !== 'question' ? ' · ' + formule(o) : ''}</b><small>${o.dateSortie ? 'Sortie du ' + dateCourte(o.dateSortie) + (o.lieu ? ' à ' + esc(o.lieu) : '') : 'Demandée ' + relatif(o.creeLe)}${o.motifPerte ? ' · ' + esc(o.motifPerte) : ''}${o.paiements?.length ? ' · payé en ligne ' + euros(o.paiements.reduce((a, x) => a + x.montant, 0)) : ''}${o.message ? ' · « ' + esc(o.message) + ' »' : ''}</small></span>
-        <span class="fin"><span class="puce" style="color:${e.c};border-color:color-mix(in srgb,${e.c} 35%,transparent)"><i></i>${e.court}</span><small>${o.bonId ? 'bon cadeau' : euros(o.montant)}</small></span>${o.devis?.detail ? `<div class="devis-site"><b>Devis du site</b>${o.devis.detail.split('\n').map((l) => { const k = l.lastIndexOf(' : '); return `<span><i>${esc(k > 0 ? l.slice(0, k) : l)}</i><em>${esc(k > 0 ? l.slice(k + 3) : '')}</em></span>`; }).join('')}<span class="total"><i>Total</i><em>${euros(o.devis.montant)}</em></span></div>` : ''}${URL_MAIL && NUAGE && c.email && !c.anonymise && o.etape === 'confirmee' ? `<div class="mail-etat">${o.mailConfirme ? `<span class="puce puce--halo">${I('mail')}Confirmation envoyée ${relatif(o.mailConfirme)}</span>` : ''}<button type="button" class="btn btn--verre btn--petit" data-act="mail-confirmation" data-id="${o.id}"><span>${I('mail')}${o.mailConfirme ? 'Renvoyer' : 'Écrire la confirmation'}</span></button></div>` : ''}</div>`; }).join('') || vide('Aucune demande.', 'tunnel')}</div>
+        <span class="fin"><span class="puce" style="color:${e.c};border-color:color-mix(in srgb,${e.c} 35%,transparent)"><i></i>${e.court}</span><small>${o.bonId ? 'bon cadeau' : euros(o.montant)}</small></span>${o.devis?.detail ? `<div class="devis-site"><b>Devis du site</b>${o.devis.detail.split('\n').map((l) => { const k = l.lastIndexOf(' : '); return `<span><i>${esc(k > 0 ? l.slice(0, k) : l)}</i><em>${esc(k > 0 ? l.slice(k + 3) : '')}</em></span>`; }).join('')}<span class="total"><i>Total</i><em>${euros(o.devis.montant)}</em></span></div>` : ''}${mailPossible(o, c) && ['confirmee', 'realisee', 'fidelisation'].includes(o.etape) ? etatMail(o) : ''}</div>`; }).join('') || vide('Aucune demande.', 'tunnel')}</div>
       <div class="boutons" style="margin-top:14px"><button type="button" class="btn btn--plein btn--petit" data-act="demande" data-client="${c.id}"><span>${I('plus')}Nouvelle demande</span></button><a class="btn btn--verre btn--petit" href="#tunnel" data-act="fermer-volet"><span>Voir le tunnel</span></a></div>`;
   } else if (voletOnglet === 'bons') {
     const l = [...st.achetes, ...st.recus.filter((b) => !st.achetes.includes(b))];
@@ -2319,6 +2369,8 @@ function versEtape(o, cible) {
   if (cible === 'realisee' && o.dateSortie > AUJ()) {
     return confirmer({ titre: 'La sortie a déjà eu lieu ?', texte: `Elle était prévue le ${dateLongue(o.dateSortie)}. Elle sera enregistrée à la date d’aujourd’hui.`, ok: 'Oui, elle est faite' }).then((ok) => { if (ok) { o.dateSortie = AUJ(); passer(o, cible); } });
   }
+  const fin = o.dateSortie && plusJours(o.dateSortie, (o.jours || 1) - 1);
+  if (cible === 'fidelisation' && fin > AUJ()) return confirmer({ titre: 'La sortie est déjà terminée ?', texte: `Elle est prévue jusqu’au ${dateLongue(fin)}. En passant à « Avis & fidélité », le client reçoit un remerciement et une demande d’avis.`, ok: 'Oui, elle est terminée' }).then((ok) => { if (ok) passer(o, cible); });
   passer(o, cible);
 }
 function passer(o, cible, champs) {
@@ -2326,6 +2378,7 @@ function passer(o, cible, champs) {
   dernierDeplace = o.id;
   modifier(n + ' : ' + etape(cible).nom, () => appliquerEtape(o, cible, { champs }), { sous: gain ? '+' + gain + ' XP' : '', ic: cible === 'fidelisation' ? 'etoile' : 'fleche' });
   if (gain) xpVol(gain);
+  if (cible === 'fidelisation') lancerAvis(o.id);
 }
 function ouvrirConfirmation(o, cible = 'confirmee') {
   const c = client(o.clientId);
@@ -2334,7 +2387,7 @@ function ouvrirConfirmation(o, cible = 'confirmee') {
       ${SECTEURS.length ? `<div class="champ"><label for="c-lieu">Secteur</label><select id="c-lieu" name="lieu">${SECTEURS.map((l) => `<option${l === o.lieu ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}</div>
       <div class="form-3">${compteurHTML('pecheurs', 'Pêcheurs', '', o.pecheurs, 1, 6)}${compteurHTML('accomp', 'Accomp.', '', o.accomp, 0, 10)}${compteurHTML('jours', 'Jours', '', o.jours, 1, MAX_JOURS)}</div>
       <div class="champ"><label for="c-montant">Montant convenu (€)</label><input id="c-montant" type="number" name="montant" min="0" step="any" value="${o.montant}"></div>
-      ${blocMailHTML(c)}
+      ${blocMailHTML(c, { coche: cible === 'confirmee' })}
       <p class="discret">Une relance « préparation » est planifiée la veille.</p>
       <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('coche')}<span class="lib">Confirmer la sortie</span></span></button></div></form>`,
   { init: (f, fermer) => {
@@ -2353,7 +2406,8 @@ function ouvrirConfirmation(o, cible = 'confirmee') {
         if (cible !== 'confirmee') appliquerEtape(o, cible);
       }, { sous: '+' + gain + ' XP', ic: 'calendrier' });
       xpVol(gain);
-      if (message?.objet && message.message) envoyerConfirmation(o, c, message);
+      if (message?.objet && message.message) envoyerAuClient('confirmation', o, c, message);
+      if (cible === 'fidelisation') lancerAvis(o.id);
     });
   } });
 }
@@ -2550,7 +2604,9 @@ async function synchroniserSite(silencieux = false) {
 /* ── Délégation des clics ── */
 const ACTIONS = {
   demande: (el) => ouvrirDemande(el.dataset.client),
-  'mail-confirmation': (el) => { const o = S.opps.find((x) => x.id === el.dataset.id); if (o) ouvrirMailConfirmation(o); },
+  'mail-confirmation': (el) => { const o = opp(el.dataset.id); if (o) ouvrirMail('confirmation', o); },
+  'mail-avis': (el) => { const o = opp(el.dataset.id); if (o) ouvrirMail('avis', o); },
+  'avis-recu': (el) => { const o = opp(el.dataset.id); xpVol(XP.avisRecu); modifier('Avis reçu de ' + nomC(client(o.clientId)), () => recevoirAvis(o), { sous: '+' + XP.avisRecu + ' XP', ic: 'etoile' }); },
   client: (el) => ouvrirClient(el.dataset.id),
   'fermer-volet': () => fermerVolet(),
   onglet: (el) => changerOnglet(el.dataset.v),
@@ -2621,10 +2677,10 @@ document.addEventListener('submit', (e) => {
     if (nomRempli(f)) modifier('Fiche enregistrée', () => enregistrerFiche(c, d), { ic: 'personne' });
   }
   if (f.id === 'form-reglages') {
-    e.preventDefault(); const d = donnees(f); const n = (k, def) => (Number.isFinite(+d[k]) && d[k] !== '' ? Math.max(0, +d[k]) : def);
+    e.preventDefault(); if (!reglagesMailsValides(f)) return; reglagesEnCours = false; const d = donnees(f); const n = (k, def) => (Number.isFinite(+d[k]) && d[k] !== '' ? Math.max(0, +d[k]) : def);
     modifier('Réglages enregistrés', () => {
       const r = S.reglages; r.guide = d.guide.trim() || r.guide; r.tel = d.tel.trim(); r.entreprise = d.entreprise.trim() || r.entreprise;
-      if ('mailCorps' in d) for (const [k, cle] of [['mailObjet', 'objet'], ['mailCorps', 'corps']]) { const t = d[k].replace(/\r\n/g, '\n').trim(); r[k] = t === MODELE_MAIL[cle] ? '' : t; }
+      if ('ml-logo' in d) r.mails = lireReglagesMails(f);
       r.tarifs = { solo: n('t-solo', r.tarifs.solo), duo: n('t-duo', r.tarifs.duo), groupe: n('t-groupe', r.tarifs.groupe), acc: n('t-acc', r.tarifs.acc) };
       r.objectifs = { ca: n('o-ca', r.objectifs.ca) || 1, sorties: n('o-sorties', r.objectifs.sorties) || 1, avis: n('o-avis', r.objectifs.avis) || 1 };
       r.validiteBons = clamp(n('validite', 12), 1, 36); r.conservationProspects = clamp(n('conservation', 36), 6, 60);
@@ -2702,15 +2758,23 @@ function demarrer() {
 }
 
 /* ──────────────────────────────────────────────────────────────
-   E-mail de confirmation d'une sortie.
-   Le CRM (page statique) n'envoie rien lui-même : il demande au site, qui vérifie que la personne
-   connectée est bien membre du CRM puis envoie depuis son adresse contact@. Le guide relit toujours avant.
+   E-mails aux clients : confirmation d'une sortie, puis remerciement avec demande d'avis.
+   Le CRM (page statique) n'envoie rien lui-même : il demande au site de l'activité, qui vérifie que la personne
+   connectée est bien membre du CRM puis envoie depuis son adresse contact@.
+   Mise en page : gabaritMail() ci-dessous sert à l'aperçu ; ds_crm_message_html() du site produit le même e-mail.
+   Toute retouche de l'un doit être faite dans l'autre (l’essai automatique compare les deux).
    ────────────────────────────────────────────────────────────── */
-const URL_MAIL = { carnassier: 'https://guidage-carnassier.com/wp-json/ds-crm/v1/message' }[ACTIVITE] || '';
-/** Une ligne dont la variable est vide disparaît (accompagnants, nuits en plus…). Le lieu n'y figure pas : le lac est tenu secret. */
-const MODELE_MAIL = {
-  objet: 'Votre séjour de pêche est confirmé, {dates}',
-  corps: `Bonjour {prenom},
+const URL_MAIL = { carnassier: 'https://guidage-carnassier.com/wp-json/ds-crm/v1/message', silure: 'https://new.guidage-silure.com/wp-json/ds-crm/v1/message' }[ACTIVITE] || '';
+const NOMS_MAILS = { confirmation: 'Confirmation', avis: 'Remerciement et avis' };
+const COULEURS_MAIL = ['fond', 'carte', 'texte', 'accent', 'bouton', 'boutonTexte'];
+/** Modèles d'origine. Seuls les champs modifiés dans Réglages sont enregistrés, dans S.reglages.mails. */
+const MAILS_DEFAUT = {
+  carnassier: {
+    style: { fond: '#25393d', carte: '#38565c', texte: '#f5ede0', accent: '#a7f0e6', bouton: '#ff6a1a', boutonTexte: '#0a0a0b', logo: 'site', largeur: 110 },
+    lienAvis: '', lienSite: 'https://guidage-carnassier.com/', expediteur: '', pied: '[guidage-carnassier.com]({site})',
+    confirmation: {
+      objet: 'Votre séjour de pêche est confirmé, {dates}', titre: 'Votre séjour de pêche est confirmé', titre2: '{dates}',
+      corps: `Bonjour {prenom},
 
 Votre séjour de pêche avec {guide} est confirmé.
 
@@ -2718,7 +2782,7 @@ Jours de pêche : {dates}
 Pêcheurs : {pecheurs}
 Accompagnants : {accompagnants}
 Nuits en plus : {nuits}
-Montant du séjour : {montant}
+Montant du séjour : {prix}
 
 Les permis de pêche ne sont pas compris dans ce montant. Le point de rendez-vous vous sera communiqué par téléphone avant votre départ.
 
@@ -2726,9 +2790,75 @@ Une question ? Répondez à cet e-mail ou appelez le {tel}.
 
 À bientôt,
 {guide}
-{entreprise}`
-};
-const modeleMail = () => ({ objet: S.reglages.mailObjet || MODELE_MAIL.objet, corps: S.reglages.mailCorps || MODELE_MAIL.corps });
+{entreprise}`, bouton: 'Appeler le {tel}', lien: '{appel}'
+    },
+    avis: {
+      envoi: 'auto', objet: 'Merci pour votre séjour de pêche, {prenom}', titre: 'Merci pour votre séjour de pêche', titre2: 'Votre avis compte',
+      corps: `Bonjour {prenom},
+
+Merci d’avoir pêché avec nous {dates}.
+
+Votre avis aide d’autres pêcheurs à choisir leur séjour, et il me dit ce que je peux encore améliorer. Quelques lignes suffisent : l’accueil, le bateau, les conseils, vos prises.
+
+Un petit service : ne citez pas le nom du lac et choisissez des photos où l’on ne reconnaît pas les lieux. C’est ce qui le garde aussi tranquille.
+
+À bientôt au bord de l’eau,
+{guide}
+{entreprise}`, bouton: 'Donner mon avis sur Google', lien: '{avis}'
+    }
+  },
+  silure: {
+    style: { fond: '#1d352c', carte: '#2a4a3e', texte: '#f3f5f1', accent: '#c3d8c7', bouton: '#e9b872', boutonTexte: '#0f1416', logo: 'site', largeur: 110 },
+    lienAvis: 'https://search.google.com/local/writereview?placeid=ChIJ9xAFvVTvlYYRVVJbu2AOi8E', lienSite: 'https://guidage-silure.com/', expediteur: '', pied: '[guidage-silure.com]({site})',
+    confirmation: {
+      objet: 'Votre sortie de pêche est confirmée, {dates}', titre: 'Votre sortie de pêche est confirmée', titre2: '{dates}',
+      corps: `Bonjour {prenom},
+
+Votre sortie de pêche au silure avec {guide} est confirmée.
+
+Date : {dates}
+Secteur : {lieu}
+Pêcheurs : {pecheurs}
+Accompagnants : {accompagnants}
+Montant : {prix}
+
+La carte de pêche est obligatoire et n’est pas comprise dans ce montant : pensez à la prendre en ligne avant la sortie. Le point de rendez-vous exact vous sera communiqué par téléphone.
+
+Une question ? Répondez à cet e-mail ou appelez le {tel}.
+
+À bientôt,
+{guide}
+{entreprise}`, bouton: 'Appeler le {tel}', lien: '{appel}'
+    },
+    avis: {
+      envoi: 'auto', objet: 'Merci pour cette sortie de pêche, {prenom}', titre: 'Merci pour cette sortie de pêche', titre2: 'Votre avis compte',
+      corps: `Bonjour {prenom},
+
+Merci d’avoir pêché le silure avec nous {dates}.
+
+Votre avis aide d’autres pêcheurs à se décider, et il me dit ce que je peux encore améliorer. Quelques lignes suffisent : l’accueil, le bateau, les conseils, vos prises.
+
+À bientôt au bord de l’eau,
+{guide}
+{entreprise}`, bouton: 'Donner mon avis sur Google', lien: '{avis}'
+    }
+  }
+}[ACTIVITE];
+/** Réglages en vigueur : modèles d'origine, complétés par ce que le guide a modifié. */
+function reglagesMails() {
+  const m = S.reglages.mails || {}; const d = MAILS_DEFAUT; const style = { ...d.style, ...m.style };
+  for (const k of COULEURS_MAIL) if (!/^#[0-9a-f]{6}$/i.test(style[k])) style[k] = d.style[k];
+  if (!/^(site|aucun|data:image\/(png|jpeg);base64,[\w+/=]+)$/.test(style.logo)) style.logo = 'site';
+  style.largeur = clamp(Math.round(+style.largeur) || 110, 60, 260);
+  return { ...d, ...m, style, confirmation: { ...d.confirmation, ...m.confirmation }, avis: { ...d.avis, ...m.avis } };
+}
+
+/* ── Balises ── */
+const BALISES = [['prenom', 'Prénom'], ['nom', 'Nom'], ['client', 'Prénom et nom'], ['dates', 'Dates'], ['date_debut', 'Premier jour'], ['date_fin', 'Dernier jour'], ['jours', 'Nombre de jours'],
+  ['pecheurs', 'Pêcheurs'], ['accompagnants', 'Accompagnants'], ...(SECTEURS.length ? [['lieu', 'Secteur']] : [['nuits', 'Nuits en plus']]), ['prix', 'Prix'],
+  ['guide', 'Guide'], ['entreprise', 'Entreprise'], ['tel', 'Votre téléphone'], ['appel', 'Lien pour appeler'], ['avis', 'Lien d’avis Google'], ['site', 'Lien du site']];
+const CLIENT_EXEMPLE = { prenom: 'Camille', nom: 'Martin', email: '' };
+const dossierExemple = () => ({ dateSortie: plusJours(AUJ(), 30), jours: SECTEURS.length ? 1 : 3, pecheurs: 2, accomp: SECTEURS.length ? 1 : 0, lieu: SECTEURS[0] || '', montant: SECTEURS.length ? 440 : 1200, devis: SECTEURS.length ? null : { nuits: 'la veille' } });
 
 function datesSejour(date, jours) {
   if (!date) return '';
@@ -2736,45 +2866,106 @@ function datesSejour(date, jours) {
   const fin = plusJours(date, jours - 1);
   return 'du ' + dateLongue(date) + (fin.slice(0, 4) !== date.slice(0, 4) ? an : '') + ' au ' + dateLongue(fin) + ' ' + fin.slice(0, 4);
 }
-/** Remplit le modèle avec le dossier (o : champs du dossier, éventuellement modifiés dans la fenêtre). */
-function remplirMail(o, c) {
-  const r = S.reglages; const civilite = /^(m|mr|mme|mlle|monsieur|madame)?\.?$/i.test(c.prenom || '');
-  const v = { prenom: civilite ? [c.prenom, c.nom].filter(Boolean).join(' ') : c.prenom, nom: nomC(c), guide: r.guide, entreprise: r.entreprise, tel: r.tel, dates: datesSejour(o.dateSortie, o.jours),
-    pecheurs: String(o.pecheurs || 1), accompagnants: o.accomp ? String(o.accomp) : '', nuits: o.devis?.nuits || '', montant: o.bonId ? '' : euros(o.montant) };
-  const rendre = (t) => t.split('\n').filter((l) => { const k = [...l.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]); return !k.length || k.includes('prenom') || k.some((x) => v[x] || !(x in v)); })
-    .join('\n').replace(/\{([a-z]+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/ ,/g, ',');
-  const m = modeleMail(); return { objet: rendre(m.objet).replace(/\s+/g, ' ').trim(), corps: rendre(m.corps).trim() };
+function valeursBalises(o, c, R) {
+  const r = S.reglages; const jour = (d) => (d ? dateLongue(d) + ' ' + d.slice(0, 4) : '');
+  const civilite = /^(m|mr|mme|mlle|monsieur|madame)?\.?$/i.test(c.prenom || ''); const t = normTel(r.tel);
+  return { prenom: civilite ? [c.prenom, c.nom].filter(Boolean).join(' ') : c.prenom, nom: c.nom || nomC(c), client: nomC(c), dates: datesSejour(o.dateSortie, o.jours),
+    date_debut: jour(o.dateSortie), date_fin: o.dateSortie ? jour(plusJours(o.dateSortie, (o.jours || 1) - 1)) : '', jours: String(o.jours || 1),
+    pecheurs: String(o.pecheurs || 1), accompagnants: o.accomp ? String(o.accomp) : '', lieu: SECTEURS.length ? o.lieu || '' : '', nuits: o.devis?.nuits || '', montant: o.bonId ? '' : euros(o.montant), prix: o.bonId ? '' : euros(o.montant),
+    guide: r.guide, entreprise: r.entreprise, tel: r.tel, appel: t ? 'tel:' + t.replace(/^0/, '+33') : '', avis: R.lienAvis, site: R.lienSite };
+}
+const RE_BALISE = /\{([a-z_]+)\}/g;
+/** Remplit un texte. Une ligne dont toutes les balises sont vides disparaît (accompagnants, nuits en plus…) ; la salutation reste toujours. */
+const remplir = (t, v) => t.split('\n').filter((l) => { const k = [...l.matchAll(RE_BALISE)].map((m) => m[1]); return !k.length || k.includes('prenom') || k.some((x) => v[x] || !(x in v)); })
+  .join('\n').replace(RE_BALISE, (m, k) => (k in v ? v[k] : m)).replace(/ ,/g, ',').trim();
+const balisesInconnues = (...textes) => { const l = new Set([...BALISES.map((b) => b[0]), 'montant', 'lieu', 'nuits']); return [...new Set(textes.join('\n').match(/\{[^{}\n]{1,30}\}/g) || [])].filter((b) => !l.has(b.slice(1, -1))); };
+/** Compose un e-mail complet pour un dossier. `relu` : objet et corps relus par le guide, sinon ceux du modèle. */
+function composerMail(type, o, c, { relu = null, R = reglagesMails() } = {}) {
+  const m = R[type]; const v = valeursBalises(o, c, R); const ligne = (t) => remplir(t || '', v).replace(/\s+/g, ' ');
+  const lien = ligne(m.lien).replace(/^tel:.*/, (t) => 'tel:' + t.slice(4).replace(/[^\d+]/g, ''));
+  return { objet: relu ? relu.objet : ligne(m.objet), message: relu ? relu.message : remplir(m.corps, v), titre: ligne(m.titre), titre2: ligne(m.titre2),
+    bouton: lien ? ligne(m.bouton) : '', lien, pied: ligne(R.pied), style: { ...R.style }, expediteur: R.expediteur || '' };
 }
 
-function blocMailHTML(c, { coche = true } = {}) {
+/* ── Mise en page ── */
+const melange = (a, b, p) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * p + parseInt(b.slice(i, i + 2), 16) * (1 - p)).toString(16).padStart(2, '0')).join('');
+/** Texte échappé, puis : [texte](lien), adresse https, **gras**, mots composés et téléphones insécables. */
+const RE_TEXTE = /\[([^\]\n]{1,200})\]\((https:\/\/[^\s()]+|tel:\+?\d+|mailto:[^\s()]+)\)|https:\/\/[^\s<]*[^\s<.,;:!?)]|\*\*(.+?)\*\*|\p{L}+-\p{L}+|\d{2}(?: \d{2}){4}/gu;
+const enrichir = (t, accent) => esc(t).replace(RE_TEXTE, (m, txt, url, gras) => (gras ? `<strong>${gras}</strong>` : url || m.startsWith('https://') ? `<a href="${url || m}" style="color:${accent};text-decoration:underline">${txt || m}</a>` : `<span style="white-space:nowrap">${m}</span>`));
+const LOGO_SITE = ACTIVITE === 'carnassier' ? 'https://guidage-carnassier.com/wp-content/uploads/2026/12/logo.webp' : $('link[rel=icon]')?.href || ''; // les mêmes images que sur les deux sites
+function gabaritMail(m) {
+  const s = m.style; const doux = melange(s.texte, s.carte, 0.8), trait = melange(s.texte, s.carte, 0.17);
+  const police = "font-family:Poppins,'Helvetica Neue',Helvetica,Arial,sans-serif"; let corps = '';
+  for (const bloc of m.message.replace(/\r/g, '').split(/\n\s*\n/)) {
+    const lignes = bloc.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lignes.length > 1 && lignes.every((l) => /^[^:]{2,40} : .+$/u.test(l))) {
+      corps += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 24px;border-top:1px solid ${trait}">`;
+      for (const l of lignes) {
+        const i = l.indexOf(' : '); const cel = `padding:13px 0;border-bottom:1px solid ${trait};vertical-align:top;${police};line-height:1.45;`;
+        corps += `<tr><td width="20" style="${cel}color:${s.bouton};font-size:11px;line-height:21px">&#9670;</td><td style="${cel}color:${doux};font-size:14px;padding-right:14px">${esc(l.slice(0, i))}</td><td align="right" style="${cel}color:${s.texte};font-size:15px;font-weight:600">${esc(l.slice(i + 3))}</td></tr>`;
+      }
+      corps += '</table>';
+    } else if (lignes.length) corps += `<p style="margin:0 0 20px">${lignes.map((l) => enrichir(l, s.accent)).join('<br>')}</p>`;
+  }
+  const titre = esc(m.titre) + (m.titre2 ? `${m.titre ? '<br>' : ''}<span style="color:${s.accent}">${esc(m.titre2)}</span>` : '');
+  const src = s.logo === 'aucun' ? '' : s.logo === 'site' ? LOGO_SITE : s.logo;
+  const entete = src ? `<tr><td style="padding:0 6px 22px"><img src="${src}" width="${s.largeur}" alt="" style="display:block;width:${s.largeur}px;height:auto;border:0"></td></tr>` : '';
+  const bouton = m.bouton && m.lien ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 0"><tr><td bgcolor="${s.bouton}" style="background:${s.bouton};border-radius:99px"><a href="${esc(m.lien)}" style="display:inline-block;padding:13px 26px;color:${s.boutonTexte};font-size:15px;font-weight:600;text-decoration:none;${police}">${esc(m.bouton.replace(/\d{2}(?: \d{2}){4}/g, (t) => t.replace(/ /g, '\u00A0')))}</a></td></tr></table>` : '';
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(m.objet)}</title></head>`
+    + `<body bgcolor="${s.fond}" style="margin:0;padding:0;background:${s.fond}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${s.fond}" style="background:${s.fond}"><tr><td align="center" style="padding:30px 14px 36px">`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:580px;${police}">${entete}`
+    + `<tr><td bgcolor="${s.carte}" style="background:${s.carte};border:1px solid ${trait};border-radius:22px;padding:34px 28px;color:${s.texte};font-size:15px;line-height:1.65;${police}">`
+    + (titre ? `<h1 style="margin:0 0 24px;color:${s.texte};font-size:25px;line-height:1.22;font-weight:700;letter-spacing:-.02em;${police}">${titre}</h1>` : '') + corps + bouton + '</td></tr>'
+    + (m.pied ? `<tr><td style="padding:22px 6px 0;color:${melange(s.texte, s.fond, 0.8)};font-size:13px;line-height:1.6;${police}">${enrichir(m.pied, s.accent)}</td></tr>` : '')
+    + '</table></td></tr></table></body></html>';
+}
+/** Affiche l'e-mail dans un cadre isolé (aucun script, liens inactifs), à sa hauteur réelle. */
+function montrerMail(cadre, m) {
+  const d = cadre.contentDocument; if (!d) return;
+  d.open(); d.write(gabaritMail(m)); d.close();
+  const ajuster = () => { if (d.body) cadre.style.height = d.body.scrollHeight + 'px'; };
+  ajuster(); d.querySelector('img')?.addEventListener('load', ajuster); setTimeout(ajuster, 120);
+}
+const cadreMail = (cls = '') => `<iframe class="cadre-mail ${cls}" sandbox="allow-same-origin" title="Aperçu de l’e-mail" tabindex="-1"></iframe>`;
+
+/* ── Relecture avant envoi ── */
+const mailPossible = (o, c = client(o.clientId)) => !!(URL_MAIL && NUAGE && c?.email && !c.anonymise && o.sujet === 'sortie');
+function blocMailHTML(c, { coche = null } = {}) {
   if (!URL_MAIL || !NUAGE) return '<p class="discret">Aucun e-mail ne part au client : prévenez-le vous-même.</p>';
   if (!c.email) return '<p class="discret">Pas d’adresse e-mail dans la fiche : prévenez le client par téléphone.</p>';
-  return `<div class="bloc-mail">${coche ? `<label class="interrupteur"><input type="checkbox" name="mail" checked><i></i><span>Envoyer la confirmation à <b>${esc(c.email)}</b></span></label>` : `<p class="discret">Pour <b>${esc(c.email)}</b></p>`}
+  return `<div class="bloc-mail">${coche !== null ? `<label class="interrupteur"><input type="checkbox" name="mail"${coche ? ' checked' : ''}><i></i><span>Envoyer la confirmation à <b>${esc(c.email)}</b></span></label>` : `<p class="discret">Pour <b>${esc(c.email)}</b></p>`}
     <div class="form" data-mail>
       <div class="champ"><label for="m-objet">Objet</label><input id="m-objet" name="mailObjet" maxlength="180"></div>
       <div class="champ"><label for="m-corps">Message, à relire avant l’envoi</label><textarea id="m-corps" name="mailCorps" rows="11" maxlength="5000"></textarea></div>
-      <button type="button" class="btn btn--verre btn--petit" data-essai style="justify-self:start"><span>${I('mail')}M’envoyer un essai</span></button></div></div>`;
+      <div class="boutons"><button type="button" class="btn btn--verre btn--petit" data-voir aria-expanded="false"><span>Voir l’e-mail</span></button><button type="button" class="btn btn--verre btn--petit" data-essai><span>${I('mail')}M’envoyer un essai</span></button></div>
+      <div data-rendu hidden>${cadreMail()}</div></div></div>`;
 }
-/** Branche l'aperçu : il suit le formulaire tant que le guide n'a pas retouché le texte. lire() renvoie le dossier tel que saisi. */
-function brancherMail(form, c, lire) {
+async function essayerMail(m, b) {
+  b.disabled = true;
+  try { const r = await envoyerMail({ ...m, essai: true }); toast('Essai envoyé à ' + r.a, { sous: 'Vérifiez aussi les indésirables', ic: 'mail', duree: 6000 }); }
+  catch (x) { toast('Essai non envoyé', { sous: x.message, ic: 'alerte', duree: 8000 }); }
+  b.disabled = false;
+}
+/** Branche la relecture : le texte suit le formulaire tant que le guide ne l'a pas retouché. lire() renvoie le dossier tel que saisi. */
+function brancherMail(form, c, lire, type = 'confirmation') {
   const objet = $('#m-objet', form), corps = $('#m-corps', form); if (!corps) return { actif: () => false };
-  let retouche = false; const caseMail = form.elements.mail; const actif = () => !caseMail || caseMail.checked;
+  let retouche = false; const caseMail = form.elements.mail; const actif = () => !caseMail || caseMail.checked; const rendu = $('[data-rendu]', form);
+  const contenu = () => composerMail(type, lire(), c, { relu: { objet: objet.value.trim(), message: corps.value.trim() } });
+  const voir = () => { if (!rendu.hidden) montrerMail($('iframe', rendu), contenu()); };
   const maj = () => {
     if (caseMail) $('[data-mail]', form).hidden = !actif();
     const ok = $('.fenetre-pied .btn--plein .lib', form); if (ok && caseMail) ok.textContent = actif() ? 'Confirmer et envoyer' : 'Confirmer sans e-mail';
-    if (!retouche) { const m = remplirMail(lire(), c); objet.value = m.objet; corps.value = m.corps; }
+    if (!retouche) { const m = composerMail(type, lire(), c); objet.value = m.objet; corps.value = m.message; }
+    voir();
   };
-  form.addEventListener('input', (e) => { if (e.target === objet || e.target === corps) retouche = true; else maj(); });
+  form.addEventListener('input', (e) => { if (e.target === objet || e.target === corps) { retouche = true; voir(); } else maj(); });
   form.addEventListener('change', maj); maj();
-  $('[data-essai]', form).addEventListener('click', async (e) => {
-    const b = e.currentTarget; b.disabled = true;
-    try { const r = await envoyerMail({ objet: objet.value, message: corps.value, essai: true }); toast('Essai envoyé à ' + r.a, { sous: 'Vérifiez aussi les indésirables', ic: 'mail', duree: 6000 }); }
-    catch (x) { toast('Essai non envoyé', { sous: x.message, ic: 'alerte', duree: 8000 }); }
-    b.disabled = false;
-  });
-  return { actif, contenu: () => ({ objet: objet.value.trim(), message: corps.value.trim() }) };
+  $('[data-voir]', form).addEventListener('click', (e) => { rendu.hidden = !rendu.hidden; e.currentTarget.setAttribute('aria-expanded', String(!rendu.hidden)); e.currentTarget.firstElementChild.textContent = rendu.hidden ? 'Voir l’e-mail' : 'Masquer l’e-mail'; voir(); });
+  $('[data-essai]', form).addEventListener('click', (e) => essayerMail(contenu(), e.currentTarget));
+  return { actif, contenu };
 }
 
+/* ── Envoi ── */
 /** Demande l'envoi au site. Contenu en texte brut : pas de requête préalable du navigateur, que l'hébergeur pourrait bloquer. */
 async function envoyerMail(d) {
   const { data } = await sb.auth.getSession(); const jeton = data?.session?.access_token;
@@ -2788,31 +2979,191 @@ async function envoyerMail(d) {
   } catch (e) { throw e.name === 'AbortError' || e instanceof TypeError ? new Error('Le site ne répond pas') : e; }
   finally { clearTimeout(t); }
 }
-/** Envoie la confirmation d'un dossier et note le résultat. En cas d'échec, la fenêtre revient avec le texte déjà relu. */
-async function envoyerConfirmation(o, c, m) {
+/** Envoie l'e-mail d'un dossier et note le résultat. En cas d'échec, la fenêtre revient avec le texte déjà relu. */
+async function envoyerAuClient(type, o, c, m) {
   const a = c.email; toast('Envoi de l’e-mail…', { ic: 'mail', duree: 2500 });
   try {
     await envoyerMail({ a, ...m, ref: o.id });
-    const d = S.opps.find((x) => x.id === o.id); // le carnet a pu être relu entre-temps
-    if (d) { d.mailConfirme = maintenant(); interagir(d.clientId, 'mail', 'E-mail de confirmation envoyé à ' + a + ' : « ' + m.objet + ' »', { oppId: d.id }); sauver(); rafraichir(); }
-    toast('Confirmation envoyée à ' + a, { sous: 'Une copie est partie sur la boîte du site', ic: 'mail', duree: 6000 });
+    const d = opp(o.id); // le carnet a pu être relu entre-temps
+    if (d) {
+      d[type === 'avis' ? 'mailAvis' : 'mailConfirme'] = maintenant();
+      interagir(d.clientId, 'mail', (type === 'avis' ? 'E-mail de remerciement' : 'E-mail de confirmation') + ' envoyé à ' + a + ' : « ' + m.objet + ' »', { oppId: d.id });
+      if (type === 'avis') demanderAvis(d);
+      sauver(); rafraichir();
+    }
+    toast((type === 'avis' ? 'Remerciement envoyé à ' : 'Confirmation envoyée à ') + a, { sous: 'Une copie est partie sur la boîte du site', ic: 'mail', duree: 6000 });
   } catch (e) {
     toast('E-mail non envoyé', { sous: e.message, ic: 'alerte', duree: 9000 });
-    const d = S.opps.find((x) => x.id === o.id); if (d) ouvrirMailConfirmation(d, m);
+    const d = opp(o.id); if (d) ouvrirMail(type, d, m);
   }
 }
-/** Écrire la confirmation d'une sortie déjà confirmée. */
-function ouvrirMailConfirmation(o, texte = null) {
-  const c = client(o.clientId);
-  fenetre(`<span class="sur-titre">${esc(nomC(c))}</span><h2>Écrire la <em>confirmation</em></h2>
-    <form id="f-mail" class="form">${blocMailHTML(c, { coche: false })}
-      <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button>${c.email && URL_MAIL && NUAGE ? `<button class="btn btn--plein"><span>${I('mail')}Envoyer</span></button>` : ''}</div></form>`,
+/** Relire puis envoyer un e-mail depuis un dossier. */
+function ouvrirMail(type, o, texte = null) {
+  const c = client(o.clientId); const manque = type === 'avis' && !reglagesMails().lienAvis;
+  fenetre(`<span class="sur-titre">${esc(nomC(c))}</span><h2>${type === 'avis' ? 'Remercier et <em>demander un avis</em>' : 'Écrire la <em>confirmation</em>'}</h2>
+    <form id="f-mail" class="form">${manque ? `<p class="alerte-mail">${I('alerte')}<span>Le lien d’avis Google manque : l’e-mail partirait sans son bouton. Ajoutez-le dans <a href="#reglages" data-fermer>Réglages, E-mails aux clients</a>.</span></p>` : ''}${blocMailHTML(c)}
+      <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button>${mailPossible(o, c) ? `<button class="btn btn--plein"${manque ? ' disabled' : ''}><span>${I('mail')}Envoyer</span></button>` : ''}</div></form>`,
   { init: (f, fermer) => {
-    const form = $('#f-mail', f); const mail = brancherMail(form, c, () => o);
+    const form = $('#f-mail', f); const mail = brancherMail(form, c, () => o, type);
     if (texte && $('#m-corps', form)) { $('#m-objet', form).value = texte.objet; $('#m-corps', form).value = texte.message; $('#m-corps', form).dispatchEvent(new Event('input', { bubbles: true })); }
-    form.addEventListener('submit', (e) => { e.preventDefault(); const m = mail.contenu?.(); if (!m || !m.objet || !m.message) return; fermer(); envoyerConfirmation(o, c, m); });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault(); const m = mail.contenu?.(); if (!m || !m.objet || !m.message) return;
+      const x = balisesInconnues(m.objet, m.message, m.titre, m.titre2, m.bouton, m.pied); if (x.length) { toast('Balise inconnue : ' + x[0], { sous: 'Corrigez-la avant l’envoi', ic: 'alerte', duree: 7000 }); return; }
+      fermer(); envoyerAuClient(type, o, c, m);
+    });
   } });
 }
+
+/* ── Remerciement au passage dans « Avis & fidélité » ── */
+const DELAI_AVIS = 10; // secondes pendant lesquelles le guide peut relire ou renoncer
+function lancerAvis(id) {
+  const o = opp(id); const c = o && client(o.clientId); const R = reglagesMails();
+  if (!o || !c || o.sujet !== 'sortie' || o.mailAvis || o.avisRecu || R.avis.envoi === 'non' || !URL_MAIL || !NUAGE) return;
+  if (!mailPossible(o, c)) { if (!o.avisDemande) toast('Aucun e-mail de remerciement', { sous: 'Pas d’adresse dans la fiche : demandez l’avis par téléphone', ic: 'alerte', duree: 7000 }); return; }
+  if (!R.lienAvis) { toast('Remerciement non envoyé', { sous: 'Le lien d’avis Google manque dans Réglages', ic: 'alerte', duree: 9000 }); return; }
+  const m = composerMail('avis', o, c, { R });
+  if (R.avis.envoi === 'apercu' || !m.objet || !m.message || balisesInconnues(m.objet, m.message, m.titre, m.titre2, m.bouton, m.pied).length) { ouvrirMail('avis', o); return; }
+  // Si le dossier change d'étape entre-temps (ou si le déplacement est annulé), rien ne part.
+  const t = setTimeout(() => { const d = opp(id); const k = d && client(d.clientId); if (d?.etape === 'fidelisation' && !d.mailAvis && k?.email) envoyerAuClient('avis', d, k, composerMail('avis', d, k)); }, DELAI_AVIS * 1000);
+  toast(`Le remerciement part dans ${DELAI_AVIS} secondes`, { sous: 'À ' + c.email, ic: 'mail', duree: DELAI_AVIS * 1000 - 300, action: [
+    { lib: 'Relire', fn: () => { clearTimeout(t); const d = opp(id); if (d) ouvrirMail('avis', d); } },
+    { lib: 'Ne pas envoyer', fn: () => { clearTimeout(t); toast('E-mail non envoyé', { sous: 'Le dossier garde l’étoile pour l’envoyer plus tard', ic: 'annuler' }); } }] });
+}
+
+/* ──────────────────────────────────────────────────────────────
+   Réglages › E-mails aux clients : textes, balises, boutons, liens, logo et couleurs, avec aperçu en direct.
+   Chaque activité garde ses propres réglages (dans son carnet).
+   ────────────────────────────────────────────────────────────── */
+let ongletMail = 'confirmation', champMail = null; // champMail : dernier champ de texte utilisé, où s'insèrent les balises
+const LIB_COULEURS = { fond: 'Fond de l’e-mail', carte: 'Fond du cadre', texte: 'Titre et texte', accent: 'Fin du titre et liens', bouton: 'Bouton et repères', boutonTexte: 'Texte du bouton' };
+const CHAMPS_MAIL = ['objet', 'titre', 'titre2', 'corps', 'bouton', 'lien'];
+const COMMUNS_MAIL = ['lienAvis', 'lienSite', 'expediteur', 'pied'];
+
+function blocReglagesMails() {
+  if (!URL_MAIL || !NUAGE) return '';
+  const R = reglagesMails(); const s = R.style;
+  const champ = (lib, nom, val, extra = '') => `<div class="champ"><label for="ml-${nom}">${lib}</label><input id="ml-${nom}" name="ml-${nom}" type="text" value="${esc(val)}" ${extra}></div>`;
+  const panneau = (k) => { const m = R[k]; const n = (c) => k + '-' + c; return `<div class="form" data-panneau="${k}"${ongletMail === k ? '' : ' hidden'}>
+      ${k === 'avis' ? `<div class="champ"><label for="ml-avis-envoi">Quand un dossier passe dans « Avis & fidélité »</label><select id="ml-avis-envoi" name="ml-avis-envoi">${[['auto', `Envoyer tout seul, après ${DELAI_AVIS} secondes pour annuler`], ['apercu', 'Me le faire relire avant l’envoi'], ['non', 'Ne rien envoyer']].map(([v, l]) => `<option value="${v}"${m.envoi === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${champ('Lien d’avis de la fiche Google <small>fiche Google › Demander des avis</small>', 'lienAvis', R.lienAvis, 'inputmode="url" placeholder="https://g.page/r/…/review" maxlength="400"')}<p class="alerte-mail" data-sans-lien${R.lienAvis ? ' hidden' : ''}>${I('alerte')}<span>Sans ce lien, aucun remerciement ne part.</span></p>` : ''}
+      <div class="champ"><span class="etiq">Balises : cliquez pour les insérer dans le champ en cours</span><div class="balises">${BALISES.map(([b, l]) => `<button type="button" data-act="balise" data-b="${b}" title="${esc(l)}">{${b}}</button>`).join('')}</div></div>
+      ${champ('Objet', n('objet'), m.objet, 'maxlength="180"')}
+      <div class="form-2">${champ('Titre', n('titre'), m.titre, 'maxlength="140"')}${champ('Fin du titre, en couleur', n('titre2'), m.titre2, 'maxlength="140"')}</div>
+      <div class="champ"><label for="ml-${n('corps')}">Message</label><textarea id="ml-${n('corps')}" name="ml-${n('corps')}" rows="15" maxlength="5000">${esc(m.corps)}</textarea></div>
+      <p class="discret">Une ligne dont la balise est vide disparaît. Plusieurs lignes « Libellé : valeur » à la suite deviennent un tableau. **Texte** passe en gras, [texte](https://…) devient un lien.</p>
+      <div class="form-2">${champ('Texte du bouton', n('bouton'), m.bouton, 'maxlength="80"')}${champ('Lien du bouton', n('lien'), m.lien, 'maxlength="400" placeholder="{avis}, {appel} ou https://…"')}</div>
+      <div class="boutons"><button type="button" class="btn btn--verre btn--petit" data-act="mail-essai"><span>${I('mail')}M’envoyer un essai</span></button><button type="button" class="btn btn--verre btn--petit" data-act="mail-origine" data-v="${k}"><span>${I('annuler')}Texte d’origine</span></button></div></div>`; };
+  return `<div class="carte" id="reglages-mails" style="grid-column:1/-1"><h2>${I('mail')} E-mails aux clients</h2><p>Ces réglages valent pour ${ACTIVITES[ACTIVITE].nom} seulement. L’aperçu utilise un client fictif.</p>
+    <div class="segments-mail" role="tablist">${[...Object.entries(NOMS_MAILS), ['apparence', 'Logo et couleurs']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${ongletMail === k}" data-act="mail-onglet" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="editeur-mail"><div>${panneau('confirmation')}${panneau('avis')}
+      <div class="form" data-panneau="apparence"${ongletMail === 'apparence' ? '' : ' hidden'}>
+        <div class="champ"><span class="etiq">Logo</span><input type="hidden" name="ml-logo" value="${esc(s.logo)}"><div class="logo-mail"><span class="vignette"><img alt=""></span><div class="boutons"><button type="button" class="btn btn--verre btn--petit" data-act="mail-logo"><span>${I('importer')}Changer</span></button><button type="button" class="btn btn--verre btn--petit" data-act="mail-logo-val" data-v="site"><span>Logo du site</span></button><button type="button" class="btn btn--verre btn--petit" data-act="mail-logo-val" data-v="aucun"><span>Aucun</span></button></div></div></div>
+        <div class="champ"><label for="ml-largeur">Taille du logo</label><input id="ml-largeur" name="ml-largeur" type="range" min="60" max="260" step="5" value="${s.largeur}"></div>
+        <div class="couleurs-mail">${COULEURS_MAIL.map((k) => `<label><input type="color" name="ml-c-${k}" value="${esc(s[k])}"><span>${LIB_COULEURS[k]}<small>${esc(s[k])}</small></span></label>`).join('')}</div>
+        <p class="alerte-mail" data-contraste hidden>${I('alerte')}<span></span></p>
+        <div class="form-2">${champ('Nom de l’expéditeur <small>vide : nom du site</small>', 'expediteur', R.expediteur, 'maxlength="60"')}${champ('Adresse du site', 'lienSite', R.lienSite, 'inputmode="url" maxlength="200"')}</div>
+        ${champ('Pied de page', 'pied', R.pied, 'maxlength="300"')}
+        <div class="boutons"><button type="button" class="btn btn--verre btn--petit" data-act="mail-origine" data-v="apparence"><span>${I('annuler')}Logo et couleurs d’origine</span></button></div></div>
+    </div><div class="apercu-mail"><p class="discret">Objet : <b data-objet></b></p><p class="alerte-mail" data-inconnues hidden>${I('alerte')}<span></span></p>${cadreMail()}</div></div>
+    <div class="boutons" style="margin-top:18px;justify-content:flex-end"><button class="btn btn--plein"><span>${I('coche')}Enregistrer les réglages</span></button></div></div>`;
+}
+
+/** Réglages saisis dans le formulaire ; seuls ceux qui diffèrent du modèle d'origine sont gardés. */
+function lireReglagesMails(f) {
+  const D = MAILS_DEFAUT; const d = donnees(f); const v = (n) => String(d['ml-' + n] ?? '').replace(/\r\n/g, '\n').trim(); const r = {};
+  const garder = (cible, k, val, origine) => { if (val !== origine) cible[k] = val; };
+  for (const k of COMMUNS_MAIL) garder(r, k, v(k), D[k]);
+  for (const t of Object.keys(NOMS_MAILS)) { const m = {}; for (const k of CHAMPS_MAIL) garder(m, k, v(t + '-' + k), D[t][k]); if (t === 'avis') garder(m, 'envoi', v('avis-envoi'), D.avis.envoi); if (Object.keys(m).length) r[t] = m; }
+  const s = {}; for (const k of COULEURS_MAIL) garder(s, k, v('c-' + k).toLowerCase(), D.style[k]);
+  garder(s, 'logo', v('logo'), D.style.logo); garder(s, 'largeur', +v('largeur') || D.style.largeur, D.style.largeur);
+  if (Object.keys(s).length) r.style = s;
+  return r;
+}
+/** Réglages en vigueur si l'on enregistrait le formulaire maintenant. */
+function reglagesMailsSaisis(f) { const garde = S.reglages.mails; try { S.reglages.mails = lireReglagesMails(f); return reglagesMails(); } finally { S.reglages.mails = garde; } }
+const problemesMail = (R, t) => balisesInconnues(...CHAMPS_MAIL.map((k) => R[t][k]), R.pied);
+function reglagesMailsValides(f) {
+  if (!f.elements['ml-logo']) return true;
+  const R = reglagesMailsSaisis(f); let pb = null;
+  for (const t of Object.keys(NOMS_MAILS)) {
+    const x = problemesMail(R, t);
+    if (x.length) pb = pb || [t, 'Balise inconnue : ' + x[0], 'Vérifiez l’orthographe, ou insérez-la d’un clic'];
+    if (!R[t].objet || !R[t].corps) pb = pb || [t, NOMS_MAILS[t] + ' : objet ou message vide', '« Texte d’origine » le rétablit'];
+    if (R[t].lien && !/^(\{(avis|appel|site)\}|https:\/\/\S+|tel:\+?[\d ]+|mailto:\S+@\S+)$/.test(R[t].lien)) pb = pb || [t, 'Lien du bouton à corriger', 'Il commence par https://, ou c’est {avis}, {appel} ou {site}'];
+  }
+  if (R.lienAvis && !/^https:\/\/\S+$/.test(R.lienAvis)) pb = pb || ['avis', 'Lien d’avis à corriger', 'Il commence par https://'];
+  if (R.lienSite && !/^https:\/\/\S+$/.test(R.lienSite)) pb = pb || ['apparence', 'Adresse du site à corriger', 'Elle commence par https://'];
+  if (pb) { changerOngletMail(pb[0]); $('#reglages-mails').scrollIntoView({ block: 'start', behavior: REDUIT ? 'auto' : 'smooth' }); toast(pb[1], { sous: pb[2], ic: 'alerte', duree: 8000 }); }
+  return !pb;
+}
+
+/** Contraste entre deux couleurs (règle WCAG). */
+function contraste(a, b) {
+  const l = (h) => { const [r, v, bl] = [1, 3, 5].map((i) => { const x = parseInt(h.slice(i, i + 2), 16) / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * v + 0.0722 * bl; };
+  const [x, y] = [l(a), l(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05);
+}
+const typeApercu = () => (ongletMail === 'apparence' ? 'confirmation' : ongletMail);
+function apercuReglages() {
+  const f = $('#form-reglages'), z = $('#reglages-mails'); if (!z) return;
+  const R = reglagesMailsSaisis(f); const t = typeApercu(); const m = composerMail(t, dossierExemple(), CLIENT_EXEMPLE, { R });
+  $('[data-objet]', z).textContent = m.objet; montrerMail($('iframe', z), m);
+  const x = problemesMail(R, t); const zi = $('[data-inconnues]', z); zi.hidden = !x.length; zi.lastElementChild.textContent = 'Balise inconnue : ' + x.join(', ');
+  $('[data-sans-lien]', z).hidden = !!R.lienAvis;
+  const s = R.style; const faible = [['le texte', s.texte, s.carte], ['la fin du titre', s.accent, s.carte], ['le bouton', s.boutonTexte, s.bouton]].filter(([, a, b]) => contraste(a, b) < 4.5).map((l) => l[0]);
+  const zc = $('[data-contraste]', z); zc.hidden = !faible.length; zc.lastElementChild.textContent = 'Difficile à lire : ' + faible.join(', ') + '. Écartez davantage les deux couleurs.';
+  const v = $('.vignette', z); const src = s.logo === 'aucun' ? '' : s.logo === 'site' ? LOGO_SITE : s.logo; v.style.background = s.fond; v.firstElementChild.hidden = !src; if (src) v.firstElementChild.src = src;
+  for (const k of COULEURS_MAIL) f.elements['ml-c-' + k].nextElementSibling.lastElementChild.textContent = s[k];
+}
+function changerOngletMail(k) {
+  ongletMail = k; champMail = null; const z = $('#reglages-mails');
+  $$('[data-panneau]', z).forEach((p) => { p.hidden = p.dataset.panneau !== k; });
+  $$('[data-act="mail-onglet"]', z).forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === k)));
+  apercuReglages();
+}
+function modifieReglages() { reglagesEnCours = true; apercuReglages(); }
+/** Appelée à chaque affichage de la page Réglages. */
+function brancherReglages() {
+  champMail = null; const f = $('#form-reglages'); let t = 0;
+  f.addEventListener('input', (e) => { reglagesEnCours = true; if (e.target.closest('#reglages-mails')) { clearTimeout(t); t = setTimeout(apercuReglages, 120); } });
+  f.addEventListener('focusin', (e) => { if (/^ml-(confirmation|avis)-(?!envoi)|^ml-pied$/.test(e.target.name || '')) champMail = e.target; });
+  apercuReglages();
+}
+/** Ramène l'image choisie à 320 px de large au plus : elle est jointe à chaque e-mail et gardée dans le carnet. */
+async function preparerLogo(fichier) {
+  const url = URL.createObjectURL(fichier);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    for (const max of [320, 240, 180, 120]) {
+      const e = Math.min(1, max / img.naturalWidth, max / img.naturalHeight); const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * e)); c.height = Math.max(1, Math.round(img.naturalHeight * e)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const d = c.toDataURL('image/png'); if (d.length < 140000) return d;
+    }
+    throw new Error('Image trop lourde');
+  } finally { URL.revokeObjectURL(url); }
+}
+Object.assign(ACTIONS, {
+  'mail-onglet': (el) => changerOngletMail(el.dataset.v),
+  balise: (el) => {
+    const c = champMail?.isConnected && !champMail.closest('[hidden]') ? champMail : $('#ml-' + ongletMail + '-corps'); const b = '{' + el.dataset.b + '}';
+    c.focus(); c.setRangeText(b, c.selectionStart, c.selectionEnd, 'end'); modifieReglages();
+  },
+  'mail-essai': (el) => { const R = reglagesMailsSaisis($('#form-reglages')); essayerMail(composerMail(typeApercu(), dossierExemple(), CLIENT_EXEMPLE, { R }), el); },
+  'mail-origine': (el) => {
+    const f = $('#form-reglages').elements, D = MAILS_DEFAUT, k = el.dataset.v;
+    if (k === 'apparence') { for (const c of COULEURS_MAIL) f['ml-c-' + c].value = D.style[c]; f['ml-logo'].value = D.style.logo; f['ml-largeur'].value = D.style.largeur; f['ml-pied'].value = D.pied; }
+    else for (const c of CHAMPS_MAIL) f['ml-' + k + '-' + c].value = D[k][c];
+    modifieReglages(); toast('Version d’origine remise', { sous: 'Enregistrez pour la garder', ic: 'annuler' });
+  },
+  'mail-logo-val': (el) => { $('#form-reglages').elements['ml-logo'].value = el.dataset.v; modifieReglages(); },
+  'mail-logo': () => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png,image/jpeg,image/webp,image/svg+xml';
+    i.addEventListener('change', async () => {
+      try { const d = await preparerLogo(i.files[0]); const c = $('#form-reglages')?.elements['ml-logo']; if (c) { c.value = d; modifieReglages(); } }
+      catch (e) { toast('Logo illisible', { sous: 'Choisissez une image PNG, JPG ou WebP', ic: 'alerte' }); }
+    });
+    i.click();
+  }
+});
 
 /* ──────────────────────────────────────────────────────────────
    Mode « en ligne » (GitHub Pages + Supabase).
