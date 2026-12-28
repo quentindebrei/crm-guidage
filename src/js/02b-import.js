@@ -21,6 +21,16 @@ function dateHeureSite(s) {
 const dateSite = (s) => (/^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? String(s).slice(0, 10) : '');
 const texte = (s, max = 200) => String(s ?? '').trim().slice(0, max);
 const ent = (v, def, a, b) => clamp(Math.round(+v) || def, a, b);
+/** Devis calculé par le site (montant, nuits en plus, détail ligne à ligne), s'il est transmis. */
+function devisSite(p) {
+  const montant = Math.round((+p.montant || 0) * 100) / 100; if (!(montant > 0)) return null;
+  return { montant, formule: texte(p.formule, 120), nuits: texte(p.nuits, 120), detail: texte(p.detail, 1500), annulation: texte(p.annulation, 20), code: texte(p.code, 40) };
+}
+/** Aligne un dossier sur la demande du site. À appeler seulement tant que le guide n'a pas fixé lui-même le montant. */
+function alignerDossier(o, p, devis) {
+  Object.assign(o, { pecheurs: ent(p.pecheurs, 1, 1, 10), accomp: ent(p.accomp, 0, 0, 10), jours: ent(p.jours, 1, 1, MAX_JOURS), montant: devis.montant, devis });
+  if (dateSite(p.date)) o.dateSouhaitee = dateSite(p.date);
+}
 const lienDemande = (o, id) => o.wp?.demandeId != null && String(o.wp.demandeId) === id;
 const parDate = (k) => (a, b) => String(a[k] || '').localeCompare(String(b[k] || ''));
 
@@ -54,7 +64,17 @@ function importerSite(d) {
   for (const p of liste('demandes').sort(parDate('recuLe'))) {
     try {
       const id = texte(p.id, 80); if (!id) { r.erreurs++; continue; }
-      if (dejaImporte(id) || S.opps.some((o) => lienDemande(o, id))) { r.doublons++; marquerImporte(id); continue; }
+      const connu = S.opps.find((o) => lienDemande(o, id)); const devis = devisSite(p);
+      if (dejaImporte(id) || connu) {
+        marquerImporte(id);
+        if (!connu || !devis || connu.devis) { r.doublons++; continue; }
+        /* Demande reçue avant que le site n'envoie son devis : on la complète, sans toucher à un montant fixé par le guide. */
+        const avant = '(' + formule(connu) + ', estimation ' + euros(connu.montant) + ')'; const c = client(connu.clientId);
+        if (['demande', 'echange'].includes(connu.etape) && connu.montant === prix(connu.pecheurs, connu.accomp, connu.jours)) alignerDossier(connu, p, devis); else connu.devis = devis;
+        for (const i of S.interactions) if (i.oppId === connu.id && i.type === 'formulaire') i.resume = i.resume.replace(avant, '(' + formule(connu) + ', estimation ' + euros(devis.montant) + ')');
+        if (c && !c.anonymise) { completerPrenom(c, texte(p.nom, 120)); if (p.contact) c.preference = p.contact === 'email' ? 'email' : 'tel'; }
+        r.majs = (r.majs || 0) + 1; continue;
+      }
       const sujet = SUJETS[p.sujet] ? p.sujet : 'sortie'; const le = dateHeureSite(p.recuLe || p.recu_le);
       const q = { nom: texte(p.nom, 120), email: texte(p.email, 160), tel: texte(p.tel, 30) };
       if (!q.nom && !q.email && !q.tel) { r.erreurs++; continue; }
@@ -65,10 +85,11 @@ function importerSite(d) {
         if (!ouvert.wp.demandeId) ouvert.wp.demandeId = id;
         if (!ouvert.dateSouhaitee && dateSite(p.date)) ouvert.dateSouhaitee = dateSite(p.date);
         c0.wp.demandeIds.push(id);
-        interagir(c0.id, 'formulaire', 'Nouvelle demande via le site' + (p.message ? ' : « ' + texte(p.message, 2000) + ' »' : ''), { sens: 'entrant', oppId: ouvert.id, le });
+        if (devis && ouvert.etape === 'demande') alignerDossier(ouvert, p, devis); // la dernière demande du client est la bonne
+        interagir(c0.id, 'formulaire', 'Nouvelle demande via le site' + (devis ? ' (' + formule({ pecheurs: +p.pecheurs, accomp: +p.accomp, jours: +p.jours }) + ', estimation ' + euros(devis.montant) + ')' : '') + (p.message ? ' : « ' + texte(p.message, 2000) + ' »' : ''), { sens: 'entrant', oppId: ouvert.id, le });
         r.fusions++; marquerImporte(id); continue;
       }
-      recevoirDemandeSite({ id, sujet, ...q, date: dateSite(p.date), jours: ent(p.jours, 1, 1, 3), pecheurs: ent(p.pecheurs, 1, 1, 6), accomp: ent(p.accomp, 0, 0, 10),
+      recevoirDemandeSite({ id, sujet, ...q, date: dateSite(p.date), jours: ent(p.jours, 1, 1, MAX_JOURS), pecheurs: ent(p.pecheurs, 1, 1, 10), accomp: ent(p.accomp, 0, 0, 10), montant: devis?.montant, devis,
         contact: p.contact === 'email' ? 'email' : 'tel', message: texte(p.message, 2000), page: texte(p.page, 200), recu_le: le }, 'site');
       marquerImporte(id); r.demandes++;
     } catch (e) { r.erreurs++; }
@@ -122,7 +143,7 @@ function importerSite(d) {
       if (!c) { r.erreurs++; continue; }
       if (p.objet !== 'sortie') { interagir(c.id, 'paiement', 'Paiement en ligne reçu : ' + lib, { sens: 'entrant', le }); marquerImporte(id); r.paiements++; continue; }
       if (!o) o = S.opps.filter((x) => x.clientId === c.id && x.sujet === 'sortie' && ['demande', 'echange', 'confirmee'].includes(x.etape)).sort((a, b) => b.creeLe.localeCompare(a.creeLe))[0];
-      if (!o) o = creerOpp({ clientId: c.id, sujet: 'sortie', pecheurs: ent(p.pecheurs, 1, 1, 6), accomp: ent(p.accomp, 0, 0, 10), jours: ent(p.jours, 1, 1, 3), montant, canal: 'site', creeLe: le, message: 'Sortie réglée en ligne' });
+      if (!o) o = creerOpp({ clientId: c.id, sujet: 'sortie', pecheurs: ent(p.pecheurs, 1, 1, 6), accomp: ent(p.accomp, 0, 0, 10), jours: ent(p.jours, 1, 1, MAX_JOURS), montant, canal: 'site', creeLe: le, message: 'Sortie réglée en ligne' });
       o.paiements = o.paiements || []; o.paiements.push({ id, montant, le, moyen, ref });
       const paye = o.paiements.reduce((a, x) => a + x.montant, 0); if (paye > (o.montant || 0)) o.montant = paye; // le prix réellement payé fait foi
       if (dateSite(p.date)) o.dateSortie = dateSite(p.date); else if (!o.dateSortie && o.dateSouhaitee) o.dateSortie = o.dateSouhaitee;
@@ -135,4 +156,4 @@ function importerSite(d) {
   S.meta.dernierImport = { le: maintenant(), ...r };
   return r;
 }
-const resumeImport = (r) => [r.clients && pluriel(r.clients, 'client'), r.completes && pluriel(r.completes, 'fiche complétée', 'fiches complétées'), r.demandes && pluriel(r.demandes, 'demande'), r.fusions && pluriel(r.fusions, 'demande rattachée', 'demandes rattachées'), r.bons && pluriel(r.bons, 'bon cadeau', 'bons cadeaux'), r.utilises && pluriel(r.utilises, 'bon passé en « utilisé »', 'bons passés en « utilisé »'), r.paiements && pluriel(r.paiements, 'paiement')].filter(Boolean).join(', ');
+const resumeImport = (r) => [r.clients && pluriel(r.clients, 'client'), r.completes && pluriel(r.completes, 'fiche complétée', 'fiches complétées'), r.demandes && pluriel(r.demandes, 'demande'), r.majs && pluriel(r.majs, 'dossier complété', 'dossiers complétés'), r.fusions && pluriel(r.fusions, 'demande rattachée', 'demandes rattachées'), r.bons && pluriel(r.bons, 'bon cadeau', 'bons cadeaux'), r.utilises && pluriel(r.utilises, 'bon passé en « utilisé »', 'bons passés en « utilisé »'), r.paiements && pluriel(r.paiements, 'paiement')].filter(Boolean).join(', ');

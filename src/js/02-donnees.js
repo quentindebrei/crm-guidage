@@ -11,6 +11,8 @@ const ACTIVITE = (() => { try { const a = localStorage.getItem('ds-crm-activite'
 const cleDe = (a) => (a === 'silure' ? 'ds-crm-v1' : 'ds-crm-v1-' + a);
 const CLE = cleDe(ACTIVITE);
 let S = null;
+/** Une sortie silure dure 3 jours au plus ; un séjour carnassier peut être bien plus long. */
+const MAX_JOURS = ACTIVITE === 'carnassier' ? 30 : 3;
 /** Délais des relances automatiques, réglables dans Réglages (valeurs par défaut ci-dessous). */
 const DELAIS = { rappel: 1, relance: 4, reveil: 10, perdus: 6, sauvegarde: 7 };
 const delai = (k) => (S?.reglages?.delais?.[k] ?? DELAIS[k]);
@@ -62,7 +64,7 @@ const avatar = (c, cls = '') => `<span class="avatar ${cls}" style="--h:${teinte
 function prix(p, a = 0, j = 1) {
   const t = S.reglages.tarifs; p = clamp(+p || 1, 1, 6);
   const base = p === 1 ? t.solo : p === 2 ? t.duo * 2 : t.groupe * p;
-  return (base + (+a || 0) * t.acc) * clamp(+j || 1, 1, 3);
+  return (base + (+a || 0) * t.acc) * clamp(+j || 1, 1, MAX_JOURS);
 }
 function formule(o) {
   return pluriel(o.pecheurs || 1, 'pêcheur') + (o.accomp ? ' + ' + o.accomp + ' acc.' : '') + ((o.jours || 1) > 1 ? ' · ' + o.jours + ' jours' : '');
@@ -241,6 +243,12 @@ function retirerClient(id) {
   S.clients = S.clients.filter((x) => x.id !== id);
 }
 
+/** Le site donne le nom complet : il remplace un prénom absent ou une simple civilité (« Monsieur DUPONT »). */
+function completerPrenom(c, nomSite) {
+  const n = decouperNom(nomSite);
+  if (c.nom && n.nom.toLowerCase() === c.nom.toLowerCase() && /^(m|mr|mme|mlle|monsieur|madame)?\.?$/i.test(c.prenom)) c.prenom = n.prenom.charAt(0).toUpperCase() + n.prenom.slice(1);
+}
+
 /* ── Dossiers (opportunités) ── */
 function creerOpp(d) {
   const o = {
@@ -252,6 +260,7 @@ function creerOpp(d) {
     creeLe: d.creeLe || maintenant(), etapeLe: d.creeLe || maintenant(), historique: [{ etape: 'demande', le: d.creeLe || maintenant() }],
     wp: { demandeId: d.wpId || null, page: d.page || '' }
   };
+  if (d.devis) o.devis = d.devis; // devis calculé par le site : il fait foi, le CRM ne le recalcule pas
   S.opps.push(o); return o;
 }
 
@@ -274,11 +283,11 @@ function recevoirDemandeSite(p, canal = 'site') {
   if (!c) c = creerClient({ ...decouperNom(p.nom), email: p.email, tel: p.tel, source: canal === 'site' ? 'site' : (p.source || canal), preference: p.contact, creeLe: p.recu_le });
   else {
     if (!c.email && p.email) c.email = p.email; if (!c.tel && p.tel) c.tel = p.tel;
-    const n = decouperNom(p.nom); if (!c.prenom && c.nom && n.nom.toLowerCase() === c.nom.toLowerCase()) c.prenom = n.prenom; // l'ancien fichier n'avait pas les prénoms
+    completerPrenom(c, p.nom); if (canal === 'site' && p.contact) c.preference = p.contact;
     c.majLe = maintenant();
   }
   if (p.id) c.wp.demandeIds.push(p.id);
-  const o = creerOpp({ clientId: c.id, sujet: p.sujet, pecheurs: +p.pecheurs || 1, accomp: +p.accomp || 0, jours: +p.jours || 1, dateSouhaitee: p.date, canal, message: p.message, wpId: p.id, page: p.page, creeLe: p.recu_le });
+  const o = creerOpp({ clientId: c.id, sujet: p.sujet, pecheurs: +p.pecheurs || 1, accomp: +p.accomp || 0, jours: +p.jours || 1, dateSouhaitee: p.date, canal, message: p.message, wpId: p.id, page: p.page, creeLe: p.recu_le, montant: p.montant || undefined, devis: p.devis });
   const libSujet = { sortie: 'une sortie', bon: 'un bon cadeau', question: 'une question' }[o.sujet];
   interagir(c.id, canal === 'site' ? 'formulaire' : canal === 'mail' ? 'mail' : 'appel', `Demande pour ${libSujet}` + (o.sujet !== 'question' ? ` (${formule(o)}, estimation ${euros(o.montant)})` : '') + (p.message ? ` : « ${p.message} »` : ''), { sens: 'entrant', oppId: o.id, le: o.creeLe });
   creerTache({ titre: (p.contact === 'email' ? 'Répondre par e-mail à ' : 'Rappeler ') + nomC(c), type: p.contact === 'email' ? 'mail' : 'appel', clientId: c.id, oppId: o.id, echeance: plusJours(o.creeLe.slice(0, 10), delai('rappel')), cle: 'rappel:' + o.id, auto: 'demande', creeLe: o.creeLe });
@@ -363,7 +372,7 @@ function exporterClient(c) {
   return {
     export: { le: maintenant(), responsable: S.reglages.entreprise, base: 'Article 15 et 20 du RGPD (accès et portabilité)' },
     personne: { prenom: c.prenom, nom: c.nom, societe: c.societe || '', email: c.email, tel: c.tel, adresse: c.adresse || '', codePostal: c.cp || '', ville: c.ville, source: SOURCES[c.source] || c.source, consentement: c.consentement, notes: c.notes, creeLe: c.creeLe },
-    dossiers: st.opps.map((o) => ({ sujet: o.sujet, etape: etape(o.etape).nom, formule: formule(o), montant: o.montant, dateSouhaitee: o.dateSouhaitee, dateSortie: o.dateSortie, lieu: o.lieu, creeLe: o.creeLe })),
+    dossiers: st.opps.map((o) => ({ sujet: o.sujet, etape: etape(o.etape).nom, formule: formule(o), montant: o.montant, devisDuSite: o.devis || null, dateSouhaitee: o.dateSouhaitee, dateSortie: o.dateSortie, lieu: o.lieu, creeLe: o.creeLe })),
     bonsAchetes: st.achetes.map((b) => ({ code: b.code, montant: b.montant, emisLe: b.emisLe, expireLe: b.expireLe, utiliseLe: b.utiliseLe })),
     echanges: S.interactions.filter((i) => i.clientId === c.id).map((i) => ({ le: i.le, type: TYPES_INTER[i.type]?.nom || i.type, resume: i.resume }))
   };

@@ -47,12 +47,13 @@ function ouvrirDemande(clientId) {
   const c = clientId ? client(clientId) : null;
   fenetre(`<span class="sur-titre">Nouvelle demande</span><h2>Parlons de sa <em>journée</em></h2>
     <form id="f-demande" class="demande-grille"><div class="form">
-      <div class="champ"><span class="etiq">La demande</span>${choixHTML('sujet', [['sortie', 'Une sortie', 'silure en bateau'], ['bon', 'Un bon cadeau', 'à offrir'], ['question', 'Une question', 'à qui répondre']], 'sortie')}</div>
+      <div class="champ"><span class="etiq">La demande</span>${choixHTML('sujet', [['sortie', ...(ACTIVITE === 'carnassier' ? ['Un séjour', 'carnassier'] : ['Une sortie', 'silure en bateau'])], ['bon', 'Un bon cadeau', 'à offrir'], ['question', 'Une question', 'à qui répondre']], 'sortie')}</div>
       ${c ? `<div class="ligne">${avatar(c)}<span class="txt"><b>${esc(nomC(c))}</b><small>${esc([c.tel, c.email].filter(Boolean).join(' · '))}</small></span></div>` : `
       <div class="form-3"><div class="champ"><label for="d-nom">Nom et prénom</label><input id="d-nom" name="nom" required maxlength="120" autocomplete="off"></div><div class="champ"><label for="d-tel">Téléphone</label><input id="d-tel" name="tel" type="tel" maxlength="30" autocomplete="off"></div><div class="champ"><label for="d-email">E-mail</label><input id="d-email" name="email" type="email" maxlength="160" autocomplete="off"></div></div>
       <div class="alerte" data-doublon hidden></div>`}
-      <div class="bloc-sortie form"><div class="form-2"><div class="champ"><label for="d-date">Date souhaitée <small>facultatif</small></label><input id="d-date" type="date" name="date"></div><div class="champ"><label for="d-jours">Nombre de jours</label><select id="d-jours" name="jours"><option value="1">1 jour</option><option value="2">2 jours consécutifs</option><option value="3">3 jours consécutifs</option></select></div></div>
-      <div class="form-2">${compteurHTML('pecheurs', 'Pêcheurs', 'de 1 à 6', 1, 1, 6)}${compteurHTML('accomp', 'Accompagnants', 'non pêcheurs, ' + euros(S.reglages.tarifs.acc), 0, 0, 10)}</div></div>
+      <div class="bloc-sortie form"><div class="form-2"><div class="champ"><label for="d-date">Date souhaitée <small>facultatif</small></label><input id="d-date" type="date" name="date"></div><div class="champ"><label for="d-jours">Nombre de jours</label><select id="d-jours" name="jours">${Array.from({ length: Math.min(MAX_JOURS, 14) }, (_, k) => `<option value="${k + 1}"${ACTIVITE === 'carnassier' && k === 2 ? ' selected' : ''}>${k ? k + 1 + ' jours consécutifs' : '1 jour'}</option>`).join('')}</select></div></div>
+      <div class="form-2">${compteurHTML('pecheurs', 'Pêcheurs', 'de 1 à 6', 1, 1, 6)}${compteurHTML('accomp', 'Accompagnants', 'non pêcheurs, ' + euros(S.reglages.tarifs.acc), 0, 0, 10)}</div>
+      ${ACTIVITE === 'carnassier' ? `<div class="champ"><label for="d-montant">Montant du devis (€) <small>vide : estimé avec les tarifs des Réglages</small></label><input id="d-montant" name="montant" type="number" min="0" step="1" inputmode="numeric"></div>` : ''}</div>
       <div class="champ"><label for="d-msg">Son message <small>facultatif</small></label><textarea id="d-msg" name="message" rows="2" maxlength="3000" placeholder="Un objectif, une contrainte, une précision…"></textarea></div>
       <div class="form-2"><div class="champ"><label for="d-canal">Reçue par</label><select id="d-canal" name="canal"><option value="telephone">Téléphone</option><option value="mail">E-mail</option><option value="site">Formulaire du site</option><option value="salon">Salon, rencontre</option></select></div><div class="champ"><span class="etiq">Le recontacter</span>${choixHTML('contact', [['tel', 'Par téléphone'], ['email', 'Par e-mail']], 'tel')}</div></div>
     </div>
@@ -64,7 +65,7 @@ function ouvrirDemande(clientId) {
       const d = donnees(form); const sortie = d.sujet !== 'question'; $('.bloc-sortie', form).hidden = !sortie; $('.recap', form).style.opacity = sortie ? 1 : 0.5;
       const p = +d.pecheurs, a = +d.accomp, j = d.sujet === 'bon' ? 1 : +d.jours; const t = S.reglages.tarifs;
       $('[data-r=p]', form).textContent = p + ' × ' + euros(p === 1 ? t.solo : p === 2 ? t.duo : t.groupe); $('[data-r=a]', form).textContent = a; $('[data-r=j]', form).textContent = j;
-      $('[data-r=t]', form).textContent = sortie ? euros(prix(p, a, j)) : '–';
+      $('[data-r=t]', form).textContent = sortie ? euros(+d.montant || prix(p, a, j)) : '–';
       $('#d-jours', form).closest('.champ').style.visibility = d.sujet === 'bon' ? 'hidden' : '';
       const dbl = $('[data-doublon]', form);
       if (dbl) { const ex = trouverClient(d); dbl.hidden = !ex; if (ex) { const st = statsClient(ex); dbl.innerHTML = `${I('personne')}<span>Client déjà connu : <b>${esc(nomC(ex))}</b> (${pluriel(st.realisees.length, 'sortie')}). La demande sera rattachée à sa fiche.</span>`; } }
@@ -73,7 +74,7 @@ function ouvrirDemande(clientId) {
     form.addEventListener('submit', (e) => {
       e.preventDefault(); const d = donnees(form);
       if (!c && !d.tel && !d.email) { toast('Il faut au moins un téléphone ou un e-mail', { ic: 'alerte' }); return; }
-      const p = { sujet: d.sujet, date: d.date, jours: d.sujet === 'bon' ? 1 : d.jours, pecheurs: d.pecheurs, accomp: d.accomp, nom: c ? nomC(c) : d.nom, tel: c ? c.tel : d.tel, email: c ? c.email : d.email, contact: d.contact, message: d.message, recu_le: maintenant(), clientId: c?.id };
+      const p = { sujet: d.sujet, date: d.date, jours: d.sujet === 'bon' ? 1 : d.jours, pecheurs: d.pecheurs, accomp: d.accomp, montant: d.sujet !== 'question' && +d.montant > 0 ? +d.montant : undefined, nom: c ? nomC(c) : d.nom, tel: c ? c.tel : d.tel, email: c ? c.email : d.email, contact: d.contact, message: d.message, recu_le: maintenant(), clientId: c?.id };
       fermer();
       const r = modifier('Demande enregistrée', () => recevoirDemandeSite(p, d.canal), { sous: d.canal === 'site' ? 'Rappel planifié à J+1' : '+' + XP.demande + ' XP · rappel planifié à J+1' });
       if (d.canal !== 'site') xpVol(XP.demande);
@@ -107,12 +108,12 @@ function ouvrirConfirmation(o, cible = 'confirmee') {
   fenetre(`<span class="sur-titre">${esc(nomC(c))}</span><h2>Confirmer la <em>sortie</em></h2>
     <form id="f-conf" class="form"><div class="form-2"><div class="champ"><label for="c-date">Date de la sortie</label><input id="c-date" type="date" name="date" required value="${o.dateSortie || o.dateSouhaitee || ''}"></div>
       <div class="champ"><label for="c-lieu">Secteur</label><select id="c-lieu" name="lieu">${LIEUX.map((l) => `<option${l === o.lieu ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
-      <div class="form-3">${compteurHTML('pecheurs', 'Pêcheurs', '', o.pecheurs, 1, 6)}${compteurHTML('accomp', 'Accomp.', '', o.accomp, 0, 10)}${compteurHTML('jours', 'Jours', '', o.jours, 1, 3)}</div>
-      <div class="champ"><label for="c-montant">Montant convenu (€)</label><input id="c-montant" type="number" name="montant" min="0" step="5" value="${o.montant}"></div>
+      <div class="form-3">${compteurHTML('pecheurs', 'Pêcheurs', '', o.pecheurs, 1, 6)}${compteurHTML('accomp', 'Accomp.', '', o.accomp, 0, 10)}${compteurHTML('jours', 'Jours', '', o.jours, 1, MAX_JOURS)}</div>
+      <div class="champ"><label for="c-montant">Montant convenu (€)</label><input id="c-montant" type="number" name="montant" min="0" step="any" value="${o.montant}"></div>
       <p class="discret">Pas d’acompte : un e-mail de confirmation est noté dans l’historique, une préparation est planifiée la veille.</p>
       <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('coche')}Confirmer la sortie</span></button></div></form>`,
   { init: (f, fermer) => {
-    const form = $('#f-conf', f); brancherCompteurs(form); let touche = false;
+    const form = $('#f-conf', f); brancherCompteurs(form); let touche = !!o.devis; // devis du site : jamais écrasé par un recalcul
     $('#c-montant', form).addEventListener('input', () => { touche = true; });
     form.addEventListener('input', (e) => { if (e.target.id === 'c-montant' || touche) return; const d = donnees(form); $('#c-montant', form).value = prix(d.pecheurs, d.accomp, d.jours); });
     form.addEventListener('submit', (e) => {
