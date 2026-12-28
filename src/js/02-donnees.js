@@ -12,6 +12,8 @@ const cleDe = (a) => (a === 'silure' ? 'ds-crm-v1' : 'ds-crm-v1-' + a);
 const CLE = cleDe(ACTIVITE);
 let S = null;
 /** Une sortie silure dure 3 jours au plus ; un séjour carnassier peut être bien plus long. */
+/** Secteurs proposés. Aucun côté carnassier : le lac est tenu secret, il n'apparaît nulle part. */
+const SECTEURS = ACTIVITE === 'carnassier' ? [] : LIEUX;
 const MAX_JOURS = ACTIVITE === 'carnassier' ? 30 : 3;
 /** Délais des relances automatiques, réglables dans Réglages (valeurs par défaut ci-dessous). */
 const DELAIS = { rappel: 1, relance: 4, reveil: 10, perdus: 6, sauvegarde: 7 };
@@ -42,10 +44,16 @@ function charger() {
   return null;
 }
 /** Complète une base enregistrée par une version antérieure de l'outil (nouveaux réglages, nouvelles clés). */
-function normaliser(d) {
+function normaliser(d, a = ACTIVITE) {
   d.reglages = d.reglages || {}; d.reglages.delais = { ...DELAIS, ...(d.reglages.delais || {}) };
   d.meta = { ecartees: [], badges: [], niveau: 0, ...(d.meta || {}) };
   if (!Array.isArray(d.meta.importes)) d.meta.importes = [];
+  /* Avant le 28/12/2026 : « Confirmation envoyée » était noté alors qu'aucun e-mail ne partait, et les séjours carnassier recevaient un secteur silure. */
+  for (const i of d.interactions || []) if (i.type === 'mail' && /^Confirmation envoyée : sortie du /.test(i.resume)) {
+    i.type = 'note'; i.resume = i.resume.replace('Confirmation envoyée : sortie du ', 'Confirmée dans le CRM, aucun e-mail envoyé : sortie du ');
+    if (a === 'carnassier') for (const l of LIEUX) i.resume = i.resume.replace(' à ' + l + ' (', ' (');
+  }
+  if (a === 'carnassier') for (const o of d.opps || []) if (LIEUX.includes(o.lieu)) o.lieu = '';
   return d;
 }
 
@@ -317,7 +325,7 @@ function appliquerEtape(o, cible, extra = {}) {
     creerTache({ titre: 'Préparer la sortie de ' + n + ' (point de rendez-vous, matériel)', type: 'preparation', clientId: o.clientId, oppId: o.id, echeance: o.dateSortie > AUJ() ? plusJours(o.dateSortie, -1) : AUJ(), cle: 'prep:' + o.id, auto: 'confirmee', creeLe: le });
   }
   if (cible === 'realisee' && o.sujet === 'sortie') {
-    interagir(o.clientId, 'sortie', 'Sortie réalisée à ' + (o.lieu || 'Gaillac') + ' (' + formule(o) + ')', { oppId: o.id, le });
+    interagir(o.clientId, 'sortie', 'Sortie réalisée' + (o.lieu ? ' à ' + o.lieu : '') + ' (' + formule(o) + ')', { oppId: o.id, le });
     if (!o.avisDemande) creerTache({ titre: 'Demander un avis Google à ' + n, type: 'avis', clientId: o.clientId, oppId: o.id, echeance: plusJours(le.slice(0, 10), 1), cle: 'avis:' + o.id, auto: 'realisee', creeLe: le });
   }
   if (cible === 'fidelisation' && !o.avisRecu) { o.avisRecu = le.slice(0, 10); if (!o.avisDemande) o.avisDemande = o.avisRecu; interagir(o.clientId, 'avis', 'Avis Google reçu', { oppId: o.id, le }); }

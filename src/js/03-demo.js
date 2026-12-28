@@ -76,7 +76,7 @@ function genererDemo() {
     const e1 = plusJours(cree.slice(0, 10), 1) + 'T18:10'; const e2 = plusJours(cree.slice(0, 10), entre(2, 5)) + 'T11:30';
     parcours(o, [['echange', e1], ['confirmee', e2, { dateSortie: plusJours(auj, off), lieu: pick(LIEUX) }]]);
     interagir(c.id, 'appel', pick(appelsTxt), { oppId: o.id, le: e1 });
-    interagir(c.id, 'mail', 'Confirmation envoyée : rendez-vous à 7 h 30 à la mise à l’eau de ' + o.lieu + '.', { oppId: o.id, le: e2 });
+    interagir(c.id, 'mail', 'E-mail de confirmation : rendez-vous à 7 h 30 à la mise à l’eau de ' + o.lieu + '.', { oppId: o.id, le: e2 });
   });
 
   /* 18-28 : sorties réalisées */

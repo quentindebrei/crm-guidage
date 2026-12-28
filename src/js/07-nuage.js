@@ -126,13 +126,13 @@ async function dansActivite(a, fn) {
     const ici = S; try { S = etat; return fn(); } finally { S = ici; }
   };
   if (!sb) {
-    const t = localStorage.getItem(cleDe(a)); const etat = t ? normaliser(JSON.parse(t)) : etatVierge(a);
+    const t = localStorage.getItem(cleDe(a)); const etat = t ? normaliser(JSON.parse(t), a) : etatVierge(a);
     const r = appliquer(etat); localStorage.setItem(cleDe(a), JSON.stringify(etat)); return r;
   }
   for (let k = 0; k < 5; k++) {
     const { data, error } = await sb.from('carnet').select('donnees, version').eq('id', a).maybeSingle();
     if (error) throw error;
-    const etat = data ? normaliser(data.donnees) : etatVierge(a); const r = appliquer(etat);
+    const etat = data ? normaliser(data.donnees, a) : etatVierge(a); const r = appliquer(etat);
     const { data: v, error: e2 } = await sb.rpc('enregistrer_carnet', { p_activite: a, p_donnees: etat, p_version: data ? data.version : 0 });
     if (e2) throw e2;
     if (v !== -1) { try { localStorage.setItem(cleDe(a), JSON.stringify(etat)); } catch (e) { /* copie locale facultative */ } return r; }

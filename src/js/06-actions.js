@@ -106,27 +106,30 @@ function passer(o, cible, champs) {
 function ouvrirConfirmation(o, cible = 'confirmee') {
   const c = client(o.clientId);
   fenetre(`<span class="sur-titre">${esc(nomC(c))}</span><h2>Confirmer la <em>sortie</em></h2>
-    <form id="f-conf" class="form"><div class="form-2"><div class="champ"><label for="c-date">Date de la sortie</label><input id="c-date" type="date" name="date" required value="${o.dateSortie || o.dateSouhaitee || ''}"></div>
-      <div class="champ"><label for="c-lieu">Secteur</label><select id="c-lieu" name="lieu">${LIEUX.map((l) => `<option${l === o.lieu ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    <form id="f-conf" class="form"><div class="form-2"><div class="champ"><label for="c-date">${ACTIVITE === 'carnassier' ? 'Premier jour de pêche' : 'Date de la sortie'}</label><input id="c-date" type="date" name="date" required value="${o.dateSortie || o.dateSouhaitee || ''}"></div>
+      ${SECTEURS.length ? `<div class="champ"><label for="c-lieu">Secteur</label><select id="c-lieu" name="lieu">${SECTEURS.map((l) => `<option${l === o.lieu ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}</div>
       <div class="form-3">${compteurHTML('pecheurs', 'Pêcheurs', '', o.pecheurs, 1, 6)}${compteurHTML('accomp', 'Accomp.', '', o.accomp, 0, 10)}${compteurHTML('jours', 'Jours', '', o.jours, 1, MAX_JOURS)}</div>
       <div class="champ"><label for="c-montant">Montant convenu (€)</label><input id="c-montant" type="number" name="montant" min="0" step="any" value="${o.montant}"></div>
-      <p class="discret">Pas d’acompte : un e-mail de confirmation est noté dans l’historique, une préparation est planifiée la veille.</p>
-      <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('coche')}Confirmer la sortie</span></button></div></form>`,
+      ${blocMailHTML(c)}
+      <p class="discret">Une relance « préparation » est planifiée la veille.</p>
+      <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('coche')}<span class="lib">Confirmer la sortie</span></span></button></div></form>`,
   { init: (f, fermer) => {
     const form = $('#f-conf', f); brancherCompteurs(form); let touche = !!o.devis; // devis du site : jamais écrasé par un recalcul
     $('#c-montant', form).addEventListener('input', () => { touche = true; });
     form.addEventListener('input', (e) => { if (e.target.id === 'c-montant' || touche) return; const d = donnees(form); $('#c-montant', form).value = prix(d.pecheurs, d.accomp, d.jours); });
+    const mail = brancherMail(form, c, () => { const d = donnees(form); return { ...o, dateSortie: d.date, pecheurs: +d.pecheurs, accomp: +d.accomp, jours: +d.jours, montant: +d.montant }; });
     form.addEventListener('submit', (e) => {
-      e.preventDefault(); const d = donnees(form); fermer();
-      const champs = { sujet: 'sortie', dateSortie: d.date, lieu: d.lieu, pecheurs: +d.pecheurs, accomp: +d.accomp, jours: +d.jours, montant: +d.montant };
+      e.preventDefault(); const d = donnees(form); const message = mail.actif() ? mail.contenu() : null; fermer();
+      const champs = { sujet: 'sortie', dateSortie: d.date, lieu: d.lieu || '', pecheurs: +d.pecheurs, accomp: +d.accomp, jours: +d.jours, montant: +d.montant };
       dernierDeplace = o.id;
       const gain = XP.confirmee + (cible !== 'confirmee' ? XP[cible] || 0 : 0);
       modifier(nomC(c) + ' : sortie confirmée le ' + dateCourte(d.date), () => {
         appliquerEtape(o, 'confirmee', { champs });
-        interagir(o.clientId, 'mail', 'Confirmation envoyée : sortie du ' + dateCourte(d.date) + ' à ' + d.lieu + ' (' + formule(o) + ').', { oppId: o.id });
+        interagir(o.clientId, 'note', 'Sortie confirmée pour le ' + dateCourte(d.date) + (d.lieu ? ' à ' + d.lieu : '') + ' (' + formule(o) + ', ' + euros(o.montant) + ').', { oppId: o.id });
         if (cible !== 'confirmee') appliquerEtape(o, cible);
       }, { sous: '+' + gain + ' XP', ic: 'calendrier' });
       xpVol(gain);
+      if (message?.objet && message.message) envoyerConfirmation(o, c, message);
     });
   } });
 }
@@ -185,13 +188,13 @@ function ouvrirUtiliserBon(id) {
   const b = bon(id);
   fenetre(`<span class="sur-titre">${esc(b.code)}</span><h2>Planifier la sortie <em>offerte</em></h2>
     <form id="f-util" class="form"><div class="champ"><label for="u-ben">Bénéficiaire</label><input id="u-ben" name="beneficiaire" required value="${esc(b.beneficiaire)}" maxlength="120"></div>
-      <div class="form-2"><div class="champ"><label for="u-date">Date de la sortie</label><input id="u-date" type="date" name="date" required></div><div class="champ"><label for="u-lieu">Secteur</label><select id="u-lieu" name="lieu">${LIEUX.map((l) => `<option>${l}</option>`).join('')}</select></div></div>
+      <div class="form-2"><div class="champ"><label for="u-date">Date de la sortie</label><input id="u-date" type="date" name="date" required></div>${SECTEURS.length ? `<div class="champ"><label for="u-lieu">Secteur</label><select id="u-lieu" name="lieu">${SECTEURS.map((l) => `<option>${l}</option>`).join('')}</select></div>` : ''}</div>
       <label class="interrupteur"><input type="checkbox" name="faite"><i></i><span>La sortie a déjà eu lieu</span></label>
       <p class="discret">Le bon passe en « utilisé », une fiche est créée pour le bénéficiaire et la sortie rejoint le tunnel.</p>
       <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('vague')}Planifier</span></button></div></form>`,
   { init: (f, fermer) => $('#f-util', f).addEventListener('submit', (e) => {
     e.preventDefault(); const d = donnees(e.target); fermer();
-    const r = modifier('Bon ' + b.code + ' transformé en sortie', () => utiliserBon(b, { dateSortie: d.date, lieu: d.lieu, beneficiaire: d.beneficiaire, realisee: !!d.faite }), { sous: '+' + (XP.bonUtilise + XP.confirmee) + ' XP', ic: 'vague' });
+    const r = modifier('Bon ' + b.code + ' transformé en sortie', () => utiliserBon(b, { dateSortie: d.date, lieu: d.lieu || '', beneficiaire: d.beneficiaire, realisee: !!d.faite }), { sous: '+' + (XP.bonUtilise + XP.confirmee) + ' XP', ic: 'vague' });
     xpVol(XP.bonUtilise + XP.confirmee); dernierDeplace = r.opp.id;
   }) });
 }
@@ -323,6 +326,7 @@ async function synchroniserSite(silencieux = false) {
 /* ── Délégation des clics ── */
 const ACTIONS = {
   demande: (el) => ouvrirDemande(el.dataset.client),
+  'mail-confirmation': (el) => { const o = S.opps.find((x) => x.id === el.dataset.id); if (o) ouvrirMailConfirmation(o); },
   client: (el) => ouvrirClient(el.dataset.id),
   'fermer-volet': () => fermerVolet(),
   onglet: (el) => changerOnglet(el.dataset.v),
@@ -396,6 +400,7 @@ document.addEventListener('submit', (e) => {
     e.preventDefault(); const d = donnees(f); const n = (k, def) => (Number.isFinite(+d[k]) && d[k] !== '' ? Math.max(0, +d[k]) : def);
     modifier('Réglages enregistrés', () => {
       const r = S.reglages; r.guide = d.guide.trim() || r.guide; r.tel = d.tel.trim(); r.entreprise = d.entreprise.trim() || r.entreprise;
+      if ('mailCorps' in d) for (const [k, cle] of [['mailObjet', 'objet'], ['mailCorps', 'corps']]) { const t = d[k].replace(/\r\n/g, '\n').trim(); r[k] = t === MODELE_MAIL[cle] ? '' : t; }
       r.tarifs = { solo: n('t-solo', r.tarifs.solo), duo: n('t-duo', r.tarifs.duo), groupe: n('t-groupe', r.tarifs.groupe), acc: n('t-acc', r.tarifs.acc) };
       r.objectifs = { ca: n('o-ca', r.objectifs.ca) || 1, sorties: n('o-sorties', r.objectifs.sorties) || 1, avis: n('o-avis', r.objectifs.avis) || 1 };
       r.validiteBons = clamp(n('validite', 12), 1, 36); r.conservationProspects = clamp(n('conservation', 36), 6, 60);
