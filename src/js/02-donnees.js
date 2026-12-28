@@ -46,6 +46,9 @@ function charger() {
 /** Complète une base enregistrée par une version antérieure de l'outil (nouveaux réglages, nouvelles clés). */
 function normaliser(d, a = ACTIVITE) {
   d.reglages = d.reglages || {}; d.reglages.delais = { ...DELAIS, ...(d.reglages.delais || {}) };
+  const rg = d.reglages; // un seul modèle réglable avant le 28/12/2026 ({nom} y donnait le nom complet)
+  if (rg.mailObjet || rg.mailCorps) rg.mails = { ...rg.mails, confirmation: { ...(rg.mailObjet && { objet: rg.mailObjet.replaceAll('{nom}', '{client}') }), ...(rg.mailCorps && { corps: rg.mailCorps.replaceAll('{nom}', '{client}') }), ...rg.mails?.confirmation } };
+  delete rg.mailObjet; delete rg.mailCorps;
   d.meta = { ecartees: [], badges: [], niveau: 0, ...(d.meta || {}) };
   if (!Array.isArray(d.meta.importes)) d.meta.importes = [];
   /* Avant le 28/12/2026 : « Confirmation envoyée » était noté alors qu'aucun e-mail ne partait, et les séjours carnassier recevaient un secteur silure. */
@@ -328,7 +331,12 @@ function appliquerEtape(o, cible, extra = {}) {
     interagir(o.clientId, 'sortie', 'Sortie réalisée' + (o.lieu ? ' à ' + o.lieu : '') + ' (' + formule(o) + ')', { oppId: o.id, le });
     if (!o.avisDemande) creerTache({ titre: 'Demander un avis Google à ' + n, type: 'avis', clientId: o.clientId, oppId: o.id, echeance: plusJours(le.slice(0, 10), 1), cle: 'avis:' + o.id, auto: 'realisee', creeLe: le });
   }
-  if (cible === 'fidelisation' && !o.avisRecu) { o.avisRecu = le.slice(0, 10); if (!o.avisDemande) o.avisDemande = o.avisRecu; interagir(o.clientId, 'avis', 'Avis Google reçu', { oppId: o.id, le }); }
+}
+function recevoirAvis(o, le = maintenant()) {
+  if (o.avisRecu) return;
+  o.avisRecu = le.slice(0, 10); if (!o.avisDemande) o.avisDemande = o.avisRecu;
+  interagir(o.clientId, 'avis', 'Avis Google reçu', { oppId: o.id, le });
+  journaliser('avis', 'Avis reçu de ' + nomC(client(o.clientId)), o.clientId, XP.avisRecu, le);
 }
 function demanderAvis(o, le = maintenant()) {
   if (o.avisDemande) return;

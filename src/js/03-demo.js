@@ -87,7 +87,7 @@ function genererDemo() {
     const e1 = plusJours(cree.slice(0, 10), 1) + 'T19:00';
     parcours(o, [['echange', e1], ['confirmee', plusJours(cree.slice(0, 10), 3) + 'T12:00', { dateSortie: dS, lieu: pick(LIEUX) }], ['realisee', dS + 'T18:30']]);
     interagir(c.id, 'note', pick(prisesTxt), { oppId: o.id, le: dS + 'T19:00' });
-    if (!extra.sansAvis && off <= -4) { demanderAvis(o, plusJours(dS, 1) + 'T09:30'); if (off <= -25 && R() < 0.7) appliquerEtape(o, 'fidelisation', { le: plusJours(dS, entre(2, 6)) + 'T20:15' }); }
+    if (!extra.sansAvis && off <= -4) { demanderAvis(o, plusJours(dS, 1) + 'T09:30'); if (off <= -25 && R() < 0.7) { const le = plusJours(dS, entre(2, 6)) + 'T20:15'; appliquerEtape(o, 'fidelisation', { le }); recevoirAvis(o, le); } }
     return o;
   };
   [-3, -9, -14, -24, -38, -52, -75, -100, -130, -160, -200].forEach((off, k) => {

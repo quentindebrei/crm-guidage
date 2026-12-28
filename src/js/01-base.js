@@ -144,7 +144,7 @@ function fetesAVenir(depuis = AUJ()) {
 }
 
 /* Gamification : barème transparent (affiché dans « Progression »). */
-const XP = { demande: 5, note: 3, tache: 10, echange: 15, confirmee: 40, realisee: 25, avis: 20, fidelisation: 20, bon: 35, bonUtilise: 15 };
+const XP = { demande: 5, note: 3, tache: 10, echange: 15, confirmee: 40, realisee: 25, avis: 20, avisRecu: 20, bon: 35, bonUtilise: 15 };
 const NIVEAUX = [
   { xp: 0, nom: 'Remous' }, { xp: 150, nom: 'Courant' }, { xp: 400, nom: 'Dérive' }, { xp: 800, nom: 'Veine d’eau' },
   { xp: 1400, nom: 'Fosse' }, { xp: 2200, nom: 'Grand bras' }, { xp: 3200, nom: 'Seigneur du Tarn' }, { xp: 4500, nom: 'Légende' }

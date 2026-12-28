@@ -8,7 +8,7 @@ const VUES = {
   relances: { titre: 'Relances', ic: 'relances', rendu: () => vRelances() },
   bons: { titre: 'Bons cadeaux', ic: 'cadeau', rendu: () => vBons() },
   progression: { titre: 'Progression', ic: 'trophee', rendu: () => vProgression() },
-  reglages: { titre: 'Réglages', ic: 'reglages', rendu: () => vReglages() }
+  reglages: { titre: 'Réglages', ic: 'reglages', rendu: () => vReglages(), apres: () => brancherReglages() }
 };
 let vueCourante = null;
 const dernierClic = { x: innerWidth / 2, y: innerHeight / 2 };
@@ -21,7 +21,9 @@ function afficher() {
   else monter(r, r !== vueCourante);
   fermerFeuille();
 }
+let reglagesEnCours = false;
 function monter(r, entree) {
+  reglagesEnCours = false;
   const vue = $('#vue'); const y = scrollY;
   vue.innerHTML = VUES[r].rendu();
   vue.classList.remove('sort');
@@ -34,8 +36,8 @@ function monter(r, entree) {
   } else { animer(vue, false); scrollTo(0, y); }
   vueCourante = r; majNav(); VUES[r].apres?.();
 }
-/** Après chaque modification : la vue se met à jour sur place, sans rejouer l'entrée. */
-function rafraichir() { if (vueCourante) monter(vueCourante, false); majVolet(); majNav(); }
+/** Après chaque modification : la vue se met à jour sur place, sans rejouer l'entrée. Des réglages en cours de saisie ne sont pas effacés. */
+function rafraichir() { if (vueCourante && !(vueCourante === 'reglages' && reglagesEnCours)) monter(vueCourante, false); majVolet(); majNav(); }
 
 /* ── Jauges, barres et compteurs : animés à l'entrée, posés instantanément ensuite ── */
 function anneau(p, centre, c = 'var(--halo)') {
@@ -141,13 +143,14 @@ function confirmer({ titre, texte, ok = 'Confirmer', danger = false }) {
 }
 
 /* ── Toasts ── */
-function toast(titre, { sous = '', ic = 'coche', or = false, action = null, duree = 4500 } = {}) {
+function toast(titre, { sous = '', ic = 'coche', or = false, action = null, duree = 4500 } = {}) { // action : une, ou une liste
+  const actions = [action].flat().filter(Boolean);
   const t = document.createElement('div'); t.className = 'toast' + (or ? ' or' : ''); t.setAttribute('role', 'status');
-  t.innerHTML = `<span class="ic">${I(ic)}</span><div><b>${esc(titre)}</b>${sous ? `<small>${esc(sous)}</small>` : ''}</div>${action ? `<button type="button">${esc(action.lib)}</button>` : ''}`;
+  t.innerHTML = `<span class="ic">${I(ic)}</span><div><b>${esc(titre)}</b>${sous ? `<small>${esc(sous)}</small>` : ''}</div>${actions.length ? `<span class="toast-actions">${actions.map((a) => `<button type="button">${esc(a.lib)}</button>`).join('')}</span>` : ''}`;
   const zone = $('.toasts'); zone.append(t);
   while (zone.children.length > 3) zone.firstElementChild.remove();
   const partir = () => { t.classList.add('sort'); setTimeout(() => t.remove(), 400); };
-  if (action) t.querySelector('button').addEventListener('click', () => { action.fn(); partir(); });
+  $$('button', t).forEach((b, i) => b.addEventListener('click', () => { actions[i].fn(); partir(); }));
   setTimeout(partir, duree);
 }
 /** Toute modification passe par ici : sauvegarde, mise à jour de l'écran, annulation possible, récompenses. */

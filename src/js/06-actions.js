@@ -95,6 +95,8 @@ function versEtape(o, cible) {
   if (cible === 'realisee' && o.dateSortie > AUJ()) {
     return confirmer({ titre: 'La sortie a déjà eu lieu ?', texte: `Elle était prévue le ${dateLongue(o.dateSortie)}. Elle sera enregistrée à la date d’aujourd’hui.`, ok: 'Oui, elle est faite' }).then((ok) => { if (ok) { o.dateSortie = AUJ(); passer(o, cible); } });
   }
+  const fin = o.dateSortie && plusJours(o.dateSortie, (o.jours || 1) - 1);
+  if (cible === 'fidelisation' && fin > AUJ()) return confirmer({ titre: 'La sortie est déjà terminée ?', texte: `Elle est prévue jusqu’au ${dateLongue(fin)}. En passant à « Avis & fidélité », le client reçoit un remerciement et une demande d’avis.`, ok: 'Oui, elle est terminée' }).then((ok) => { if (ok) passer(o, cible); });
   passer(o, cible);
 }
 function passer(o, cible, champs) {
@@ -102,6 +104,7 @@ function passer(o, cible, champs) {
   dernierDeplace = o.id;
   modifier(n + ' : ' + etape(cible).nom, () => appliquerEtape(o, cible, { champs }), { sous: gain ? '+' + gain + ' XP' : '', ic: cible === 'fidelisation' ? 'etoile' : 'fleche' });
   if (gain) xpVol(gain);
+  if (cible === 'fidelisation') lancerAvis(o.id);
 }
 function ouvrirConfirmation(o, cible = 'confirmee') {
   const c = client(o.clientId);
@@ -110,7 +113,7 @@ function ouvrirConfirmation(o, cible = 'confirmee') {
       ${SECTEURS.length ? `<div class="champ"><label for="c-lieu">Secteur</label><select id="c-lieu" name="lieu">${SECTEURS.map((l) => `<option${l === o.lieu ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}</div>
       <div class="form-3">${compteurHTML('pecheurs', 'Pêcheurs', '', o.pecheurs, 1, 6)}${compteurHTML('accomp', 'Accomp.', '', o.accomp, 0, 10)}${compteurHTML('jours', 'Jours', '', o.jours, 1, MAX_JOURS)}</div>
       <div class="champ"><label for="c-montant">Montant convenu (€)</label><input id="c-montant" type="number" name="montant" min="0" step="any" value="${o.montant}"></div>
-      ${blocMailHTML(c)}
+      ${blocMailHTML(c, { coche: cible === 'confirmee' })}
       <p class="discret">Une relance « préparation » est planifiée la veille.</p>
       <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('coche')}<span class="lib">Confirmer la sortie</span></span></button></div></form>`,
   { init: (f, fermer) => {
@@ -129,7 +132,8 @@ function ouvrirConfirmation(o, cible = 'confirmee') {
         if (cible !== 'confirmee') appliquerEtape(o, cible);
       }, { sous: '+' + gain + ' XP', ic: 'calendrier' });
       xpVol(gain);
-      if (message?.objet && message.message) envoyerConfirmation(o, c, message);
+      if (message?.objet && message.message) envoyerAuClient('confirmation', o, c, message);
+      if (cible === 'fidelisation') lancerAvis(o.id);
     });
   } });
 }
@@ -326,7 +330,9 @@ async function synchroniserSite(silencieux = false) {
 /* ── Délégation des clics ── */
 const ACTIONS = {
   demande: (el) => ouvrirDemande(el.dataset.client),
-  'mail-confirmation': (el) => { const o = S.opps.find((x) => x.id === el.dataset.id); if (o) ouvrirMailConfirmation(o); },
+  'mail-confirmation': (el) => { const o = opp(el.dataset.id); if (o) ouvrirMail('confirmation', o); },
+  'mail-avis': (el) => { const o = opp(el.dataset.id); if (o) ouvrirMail('avis', o); },
+  'avis-recu': (el) => { const o = opp(el.dataset.id); xpVol(XP.avisRecu); modifier('Avis reçu de ' + nomC(client(o.clientId)), () => recevoirAvis(o), { sous: '+' + XP.avisRecu + ' XP', ic: 'etoile' }); },
   client: (el) => ouvrirClient(el.dataset.id),
   'fermer-volet': () => fermerVolet(),
   onglet: (el) => changerOnglet(el.dataset.v),
@@ -397,10 +403,10 @@ document.addEventListener('submit', (e) => {
     if (nomRempli(f)) modifier('Fiche enregistrée', () => enregistrerFiche(c, d), { ic: 'personne' });
   }
   if (f.id === 'form-reglages') {
-    e.preventDefault(); const d = donnees(f); const n = (k, def) => (Number.isFinite(+d[k]) && d[k] !== '' ? Math.max(0, +d[k]) : def);
+    e.preventDefault(); if (!reglagesMailsValides(f)) return; reglagesEnCours = false; const d = donnees(f); const n = (k, def) => (Number.isFinite(+d[k]) && d[k] !== '' ? Math.max(0, +d[k]) : def);
     modifier('Réglages enregistrés', () => {
       const r = S.reglages; r.guide = d.guide.trim() || r.guide; r.tel = d.tel.trim(); r.entreprise = d.entreprise.trim() || r.entreprise;
-      if ('mailCorps' in d) for (const [k, cle] of [['mailObjet', 'objet'], ['mailCorps', 'corps']]) { const t = d[k].replace(/\r\n/g, '\n').trim(); r[k] = t === MODELE_MAIL[cle] ? '' : t; }
+      if ('ml-logo' in d) r.mails = lireReglagesMails(f);
       r.tarifs = { solo: n('t-solo', r.tarifs.solo), duo: n('t-duo', r.tarifs.duo), groupe: n('t-groupe', r.tarifs.groupe), acc: n('t-acc', r.tarifs.acc) };
       r.objectifs = { ca: n('o-ca', r.objectifs.ca) || 1, sorties: n('o-sorties', r.objectifs.sorties) || 1, avis: n('o-avis', r.objectifs.avis) || 1 };
       r.validiteBons = clamp(n('validite', 12), 1, 36); r.conservationProspects = clamp(n('conservation', 36), 6, 60);
