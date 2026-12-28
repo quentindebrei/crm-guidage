@@ -616,6 +616,12 @@ input[type=date]::-webkit-calendar-picker-indicator{filter:invert(.85)}
 @media (max-width:640px){.etat-nuage{font-size:0;padding:6px}.etat-nuage::before{margin:0}}
 .etat-nuage+.recherche{margin-left:0}
 
+.bloc-mail{display:grid;gap:14px;padding:16px;border-radius:16px;background:rgba(4,9,8,.35);border:1px solid rgba(243,245,241,.08)}
+.bloc-mail [hidden]{display:none}
+.bloc-mail b{font-weight:600;color:var(--ecume);overflow-wrap:anywhere}
+.bloc-mail textarea{min-height:210px;line-height:1.55}
+.mail-etat{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:4px}
+
 .devis-site{flex:1 1 100%;margin-top:4px;padding:12px 14px;border-radius:12px;background:rgba(4,9,8,.35);border:1px solid rgba(243,245,241,.08);display:grid;gap:5px;font-size:.78rem;color:var(--texte-2)}
 .devis-site b{font-weight:600;color:var(--ecume);font-size:.76rem}
 .devis-site span{display:flex;justify-content:space-between;gap:14px}
@@ -869,6 +875,8 @@ const cleDe = (a) => (a === 'silure' ? 'ds-crm-v1' : 'ds-crm-v1-' + a);
 const CLE = cleDe(ACTIVITE);
 let S = null;
 /** Une sortie silure dure 3 jours au plus ; un séjour carnassier peut être bien plus long. */
+/** Secteurs proposés. Aucun côté carnassier : le lac est tenu secret, il n'apparaît nulle part. */
+const SECTEURS = ACTIVITE === 'carnassier' ? [] : LIEUX;
 const MAX_JOURS = ACTIVITE === 'carnassier' ? 30 : 3;
 /** Délais des relances automatiques, réglables dans Réglages (valeurs par défaut ci-dessous). */
 const DELAIS = { rappel: 1, relance: 4, reveil: 10, perdus: 6, sauvegarde: 7 };
@@ -899,10 +907,16 @@ function charger() {
   return null;
 }
 /** Complète une base enregistrée par une version antérieure de l'outil (nouveaux réglages, nouvelles clés). */
-function normaliser(d) {
+function normaliser(d, a = ACTIVITE) {
   d.reglages = d.reglages || {}; d.reglages.delais = { ...DELAIS, ...(d.reglages.delais || {}) };
   d.meta = { ecartees: [], badges: [], niveau: 0, ...(d.meta || {}) };
   if (!Array.isArray(d.meta.importes)) d.meta.importes = [];
+  /* Avant le 28/12/2026 : « Confirmation envoyée » était noté alors qu'aucun e-mail ne partait, et les séjours carnassier recevaient un secteur silure. */
+  for (const i of d.interactions || []) if (i.type === 'mail' && /^Confirmation envoyée : sortie du /.test(i.resume)) {
+    i.type = 'note'; i.resume = i.resume.replace('Confirmation envoyée : sortie du ', 'Confirmée dans le CRM, aucun e-mail envoyé : sortie du ');
+    if (a === 'carnassier') for (const l of LIEUX) i.resume = i.resume.replace(' à ' + l + ' (', ' (');
+  }
+  if (a === 'carnassier') for (const o of d.opps || []) if (LIEUX.includes(o.lieu)) o.lieu = '';
   return d;
 }
 
@@ -1174,7 +1188,7 @@ function appliquerEtape(o, cible, extra = {}) {
     creerTache({ titre: 'Préparer la sortie de ' + n + ' (point de rendez-vous, matériel)', type: 'preparation', clientId: o.clientId, oppId: o.id, echeance: o.dateSortie > AUJ() ? plusJours(o.dateSortie, -1) : AUJ(), cle: 'prep:' + o.id, auto: 'confirmee', creeLe: le });
   }
   if (cible === 'realisee' && o.sujet === 'sortie') {
-    interagir(o.clientId, 'sortie', 'Sortie réalisée à ' + (o.lieu || 'Gaillac') + ' (' + formule(o) + ')', { oppId: o.id, le });
+    interagir(o.clientId, 'sortie', 'Sortie réalisée' + (o.lieu ? ' à ' + o.lieu : '') + ' (' + formule(o) + ')', { oppId: o.id, le });
     if (!o.avisDemande) creerTache({ titre: 'Demander un avis Google à ' + n, type: 'avis', clientId: o.clientId, oppId: o.id, echeance: plusJours(le.slice(0, 10), 1), cle: 'avis:' + o.id, auto: 'realisee', creeLe: le });
   }
   if (cible === 'fidelisation' && !o.avisRecu) { o.avisRecu = le.slice(0, 10); if (!o.avisDemande) o.avisDemande = o.avisRecu; interagir(o.clientId, 'avis', 'Avis Google reçu', { oppId: o.id, le }); }
@@ -1492,7 +1506,7 @@ function genererDemo() {
     const e1 = plusJours(cree.slice(0, 10), 1) + 'T18:10'; const e2 = plusJours(cree.slice(0, 10), entre(2, 5)) + 'T11:30';
     parcours(o, [['echange', e1], ['confirmee', e2, { dateSortie: plusJours(auj, off), lieu: pick(LIEUX) }]]);
     interagir(c.id, 'appel', pick(appelsTxt), { oppId: o.id, le: e1 });
-    interagir(c.id, 'mail', 'Confirmation envoyée : rendez-vous à 7 h 30 à la mise à l’eau de ' + o.lieu + '.', { oppId: o.id, le: e2 });
+    interagir(c.id, 'mail', 'E-mail de confirmation : rendez-vous à 7 h 30 à la mise à l’eau de ' + o.lieu + '.', { oppId: o.id, le: e2 });
   });
 
   /* 18-28 : sorties réalisées */
@@ -1866,7 +1880,7 @@ function vAccueil() {
   const blocSorties = `<div class="carte"><div class="carte-tete"><h2>Prochaines sorties</h2><a class="lien" href="#tunnel">Tunnel ${I('fleche')}</a></div>
     <div class="liste">${prochaines.map((o) => { const c = client(o.clientId); const d = parse(o.dateSortie); const j = ecart(auj, o.dateSortie);
       return `<button type="button" class="ligne" data-act="client" data-id="${c.id}"><span class="date-bloc"><small>${jourSemaine(o.dateSortie)}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')}</small></span>
-      <span class="txt"><b>${esc(nomC(c))}</b><small>${formule(o)} · ${esc(o.lieu || 'Lieu à définir')}</small></span><span class="fin">${o.bonId ? 'Bon cadeau' : euros(o.montant)}<small>${j === 0 ? "aujourd'hui" : j === 1 ? 'demain' : 'J-' + j}</small></span></button>`; }).join('') || vide('Aucune sortie confirmée pour l’instant.', 'calendrier')}</div></div>`;
+      <span class="txt"><b>${esc(nomC(c))}</b><small>${formule(o)} · ${esc(o.lieu || (SECTEURS.length ? 'Lieu à définir' : 'Séjour en Espagne'))}</small></span><span class="fin">${o.bonId ? 'Bon cadeau' : euros(o.montant)}<small>${j === 0 ? "aujourd'hui" : j === 1 ? 'demain' : 'J-' + j}</small></span></button>`; }).join('') || vide('Aucune sortie confirmée pour l’instant.', 'calendrier')}</div></div>`;
 
   const blocTaches = `<div class="carte"><div class="carte-tete"><h2>À faire aujourd’hui</h2>${aFaire.length ? `<span class="puce puce--ambre">${aFaire.length}</span>` : ''}<a class="lien" href="#relances">Toutes les relances ${I('fleche')}</a></div>
     <div class="liste">${aFaire.slice(0, 6).map(ligneTache).join('') || vide('Tout est à jour. Belle journée sur l’eau.', 'coche')}</div>
@@ -2123,6 +2137,8 @@ function vReglages() {
   return `<form class="reglages" id="form-reglages">
     <div class="carte"><h2>Entreprise</h2><p>Utilisé dans les messages et les exports.</p><div class="form">
       <div class="form-2">${champ('Prénom du guide', 'guide', r.guide, 'text', 'maxlength="40"')}${champ('Téléphone', 'tel', r.tel, 'tel')}</div>${champ('Nom commercial', 'entreprise', r.entreprise, 'text')}</div></div>
+    ${URL_MAIL && NUAGE ? `<div class="carte" style="grid-column:1/-1"><h2>${I('mail')} E-mail de confirmation</h2><p>Texte proposé quand vous confirmez une sortie ; vous le relisez toujours avant l’envoi. Variables : {prenom} {dates} {pecheurs} {accompagnants} {nuits} {montant} {guide} {tel} {entreprise}. Une ligne dont la variable est vide disparaît. Videz un champ pour retrouver le texte d’origine.</p><div class="form">
+      ${champ('Objet', 'mailObjet', modeleMail().objet, 'text', 'maxlength="180"')}<div class="champ"><label for="rg-mailCorps">Message</label><textarea id="rg-mailCorps" name="mailCorps" rows="14" maxlength="5000">${esc(modeleMail().corps)}</textarea></div></div></div>` : ''}
     <div class="carte"><h2>Tarifs par jour</h2><p>Ils servent aux demandes saisies à la main. Celles du site arrivent avec leur propre devis, qui fait foi.</p><div class="form-2">
       ${champ('1 pêcheur (forfait)', 't-solo', t.solo, 'number', 'min="0" step="5"')}${champ('2 pêcheurs (par personne)', 't-duo', t.duo, 'number', 'min="0" step="5"')}${champ('3 à 6 pêcheurs (par personne)', 't-groupe', t.groupe, 'number', 'min="0" step="5"')}${champ('Accompagnant non pêcheur', 't-acc', t.acc, 'number', 'min="0" step="5"')}</div></div>
     <div class="carte"><h2>Objectifs mensuels</h2><p>Ils alimentent les cadrans du tableau de bord et le badge « Mois plein ».</p><div class="form-3">
@@ -2175,7 +2191,7 @@ function rendreVolet() {
       <div class="chrono">${inter.map((i) => { const T = TYPES_INTER[i.type] || TYPES_INTER.note; return `<div class="evt" style="--c:${T.c}"><b>${T.nom}${i.sens === 'entrant' ? ' reçu' : ''}</b><p>${esc(i.resume)}</p><small>${relatif(i.le)} · ${dateCourte(i.le)} à ${i.le.slice(11, 16).replace(':', ' h ')}</small></div>`; }).join('') || vide('Aucun échange pour l’instant.', 'message')}</div>`;
   } else if (voletOnglet === 'dossiers') {
     corps = `<div class="liste">${[...st.opps].sort((a, b) => b.creeLe.localeCompare(a.creeLe)).map((o) => { const e = etape(o.etape); return `<div class="ligne" style="flex-wrap:wrap"><span class="txt"><b>${SUJETS[o.sujet]}${o.sujet !== 'question' ? ' · ' + formule(o) : ''}</b><small>${o.dateSortie ? 'Sortie du ' + dateCourte(o.dateSortie) + (o.lieu ? ' à ' + esc(o.lieu) : '') : 'Demandée ' + relatif(o.creeLe)}${o.motifPerte ? ' · ' + esc(o.motifPerte) : ''}${o.paiements?.length ? ' · payé en ligne ' + euros(o.paiements.reduce((a, x) => a + x.montant, 0)) : ''}${o.message ? ' · « ' + esc(o.message) + ' »' : ''}</small></span>
-        <span class="fin"><span class="puce" style="color:${e.c};border-color:color-mix(in srgb,${e.c} 35%,transparent)"><i></i>${e.court}</span><small>${o.bonId ? 'bon cadeau' : euros(o.montant)}</small></span>${o.devis?.detail ? `<div class="devis-site"><b>Devis du site</b>${o.devis.detail.split('\n').map((l) => { const k = l.lastIndexOf(' : '); return `<span><i>${esc(k > 0 ? l.slice(0, k) : l)}</i><em>${esc(k > 0 ? l.slice(k + 3) : '')}</em></span>`; }).join('')}<span class="total"><i>Total</i><em>${euros(o.devis.montant)}</em></span></div>` : ''}</div>`; }).join('') || vide('Aucune demande.', 'tunnel')}</div>
+        <span class="fin"><span class="puce" style="color:${e.c};border-color:color-mix(in srgb,${e.c} 35%,transparent)"><i></i>${e.court}</span><small>${o.bonId ? 'bon cadeau' : euros(o.montant)}</small></span>${o.devis?.detail ? `<div class="devis-site"><b>Devis du site</b>${o.devis.detail.split('\n').map((l) => { const k = l.lastIndexOf(' : '); return `<span><i>${esc(k > 0 ? l.slice(0, k) : l)}</i><em>${esc(k > 0 ? l.slice(k + 3) : '')}</em></span>`; }).join('')}<span class="total"><i>Total</i><em>${euros(o.devis.montant)}</em></span></div>` : ''}${URL_MAIL && NUAGE && c.email && !c.anonymise && o.etape === 'confirmee' ? `<div class="mail-etat">${o.mailConfirme ? `<span class="puce puce--halo">${I('mail')}Confirmation envoyée ${relatif(o.mailConfirme)}</span>` : ''}<button type="button" class="btn btn--verre btn--petit" data-act="mail-confirmation" data-id="${o.id}"><span>${I('mail')}${o.mailConfirme ? 'Renvoyer' : 'Écrire la confirmation'}</span></button></div>` : ''}</div>`; }).join('') || vide('Aucune demande.', 'tunnel')}</div>
       <div class="boutons" style="margin-top:14px"><button type="button" class="btn btn--plein btn--petit" data-act="demande" data-client="${c.id}"><span>${I('plus')}Nouvelle demande</span></button><a class="btn btn--verre btn--petit" href="#tunnel" data-act="fermer-volet"><span>Voir le tunnel</span></a></div>`;
   } else if (voletOnglet === 'bons') {
     const l = [...st.achetes, ...st.recus.filter((b) => !st.achetes.includes(b))];
@@ -2314,27 +2330,30 @@ function passer(o, cible, champs) {
 function ouvrirConfirmation(o, cible = 'confirmee') {
   const c = client(o.clientId);
   fenetre(`<span class="sur-titre">${esc(nomC(c))}</span><h2>Confirmer la <em>sortie</em></h2>
-    <form id="f-conf" class="form"><div class="form-2"><div class="champ"><label for="c-date">Date de la sortie</label><input id="c-date" type="date" name="date" required value="${o.dateSortie || o.dateSouhaitee || ''}"></div>
-      <div class="champ"><label for="c-lieu">Secteur</label><select id="c-lieu" name="lieu">${LIEUX.map((l) => `<option${l === o.lieu ? ' selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    <form id="f-conf" class="form"><div class="form-2"><div class="champ"><label for="c-date">${ACTIVITE === 'carnassier' ? 'Premier jour de pêche' : 'Date de la sortie'}</label><input id="c-date" type="date" name="date" required value="${o.dateSortie || o.dateSouhaitee || ''}"></div>
+      ${SECTEURS.length ? `<div class="champ"><label for="c-lieu">Secteur</label><select id="c-lieu" name="lieu">${SECTEURS.map((l) => `<option${l === o.lieu ? ' selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}</div>
       <div class="form-3">${compteurHTML('pecheurs', 'Pêcheurs', '', o.pecheurs, 1, 6)}${compteurHTML('accomp', 'Accomp.', '', o.accomp, 0, 10)}${compteurHTML('jours', 'Jours', '', o.jours, 1, MAX_JOURS)}</div>
       <div class="champ"><label for="c-montant">Montant convenu (€)</label><input id="c-montant" type="number" name="montant" min="0" step="any" value="${o.montant}"></div>
-      <p class="discret">Pas d’acompte : un e-mail de confirmation est noté dans l’historique, une préparation est planifiée la veille.</p>
-      <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('coche')}Confirmer la sortie</span></button></div></form>`,
+      ${blocMailHTML(c)}
+      <p class="discret">Une relance « préparation » est planifiée la veille.</p>
+      <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('coche')}<span class="lib">Confirmer la sortie</span></span></button></div></form>`,
   { init: (f, fermer) => {
     const form = $('#f-conf', f); brancherCompteurs(form); let touche = !!o.devis; // devis du site : jamais écrasé par un recalcul
     $('#c-montant', form).addEventListener('input', () => { touche = true; });
     form.addEventListener('input', (e) => { if (e.target.id === 'c-montant' || touche) return; const d = donnees(form); $('#c-montant', form).value = prix(d.pecheurs, d.accomp, d.jours); });
+    const mail = brancherMail(form, c, () => { const d = donnees(form); return { ...o, dateSortie: d.date, pecheurs: +d.pecheurs, accomp: +d.accomp, jours: +d.jours, montant: +d.montant }; });
     form.addEventListener('submit', (e) => {
-      e.preventDefault(); const d = donnees(form); fermer();
-      const champs = { sujet: 'sortie', dateSortie: d.date, lieu: d.lieu, pecheurs: +d.pecheurs, accomp: +d.accomp, jours: +d.jours, montant: +d.montant };
+      e.preventDefault(); const d = donnees(form); const message = mail.actif() ? mail.contenu() : null; fermer();
+      const champs = { sujet: 'sortie', dateSortie: d.date, lieu: d.lieu || '', pecheurs: +d.pecheurs, accomp: +d.accomp, jours: +d.jours, montant: +d.montant };
       dernierDeplace = o.id;
       const gain = XP.confirmee + (cible !== 'confirmee' ? XP[cible] || 0 : 0);
       modifier(nomC(c) + ' : sortie confirmée le ' + dateCourte(d.date), () => {
         appliquerEtape(o, 'confirmee', { champs });
-        interagir(o.clientId, 'mail', 'Confirmation envoyée : sortie du ' + dateCourte(d.date) + ' à ' + d.lieu + ' (' + formule(o) + ').', { oppId: o.id });
+        interagir(o.clientId, 'note', 'Sortie confirmée pour le ' + dateCourte(d.date) + (d.lieu ? ' à ' + d.lieu : '') + ' (' + formule(o) + ', ' + euros(o.montant) + ').', { oppId: o.id });
         if (cible !== 'confirmee') appliquerEtape(o, cible);
       }, { sous: '+' + gain + ' XP', ic: 'calendrier' });
       xpVol(gain);
+      if (message?.objet && message.message) envoyerConfirmation(o, c, message);
     });
   } });
 }
@@ -2393,13 +2412,13 @@ function ouvrirUtiliserBon(id) {
   const b = bon(id);
   fenetre(`<span class="sur-titre">${esc(b.code)}</span><h2>Planifier la sortie <em>offerte</em></h2>
     <form id="f-util" class="form"><div class="champ"><label for="u-ben">Bénéficiaire</label><input id="u-ben" name="beneficiaire" required value="${esc(b.beneficiaire)}" maxlength="120"></div>
-      <div class="form-2"><div class="champ"><label for="u-date">Date de la sortie</label><input id="u-date" type="date" name="date" required></div><div class="champ"><label for="u-lieu">Secteur</label><select id="u-lieu" name="lieu">${LIEUX.map((l) => `<option>${l}</option>`).join('')}</select></div></div>
+      <div class="form-2"><div class="champ"><label for="u-date">Date de la sortie</label><input id="u-date" type="date" name="date" required></div>${SECTEURS.length ? `<div class="champ"><label for="u-lieu">Secteur</label><select id="u-lieu" name="lieu">${SECTEURS.map((l) => `<option>${l}</option>`).join('')}</select></div>` : ''}</div>
       <label class="interrupteur"><input type="checkbox" name="faite"><i></i><span>La sortie a déjà eu lieu</span></label>
       <p class="discret">Le bon passe en « utilisé », une fiche est créée pour le bénéficiaire et la sortie rejoint le tunnel.</p>
       <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button><button class="btn btn--plein"><span>${I('vague')}Planifier</span></button></div></form>`,
   { init: (f, fermer) => $('#f-util', f).addEventListener('submit', (e) => {
     e.preventDefault(); const d = donnees(e.target); fermer();
-    const r = modifier('Bon ' + b.code + ' transformé en sortie', () => utiliserBon(b, { dateSortie: d.date, lieu: d.lieu, beneficiaire: d.beneficiaire, realisee: !!d.faite }), { sous: '+' + (XP.bonUtilise + XP.confirmee) + ' XP', ic: 'vague' });
+    const r = modifier('Bon ' + b.code + ' transformé en sortie', () => utiliserBon(b, { dateSortie: d.date, lieu: d.lieu || '', beneficiaire: d.beneficiaire, realisee: !!d.faite }), { sous: '+' + (XP.bonUtilise + XP.confirmee) + ' XP', ic: 'vague' });
     xpVol(XP.bonUtilise + XP.confirmee); dernierDeplace = r.opp.id;
   }) });
 }
@@ -2531,6 +2550,7 @@ async function synchroniserSite(silencieux = false) {
 /* ── Délégation des clics ── */
 const ACTIONS = {
   demande: (el) => ouvrirDemande(el.dataset.client),
+  'mail-confirmation': (el) => { const o = S.opps.find((x) => x.id === el.dataset.id); if (o) ouvrirMailConfirmation(o); },
   client: (el) => ouvrirClient(el.dataset.id),
   'fermer-volet': () => fermerVolet(),
   onglet: (el) => changerOnglet(el.dataset.v),
@@ -2604,6 +2624,7 @@ document.addEventListener('submit', (e) => {
     e.preventDefault(); const d = donnees(f); const n = (k, def) => (Number.isFinite(+d[k]) && d[k] !== '' ? Math.max(0, +d[k]) : def);
     modifier('Réglages enregistrés', () => {
       const r = S.reglages; r.guide = d.guide.trim() || r.guide; r.tel = d.tel.trim(); r.entreprise = d.entreprise.trim() || r.entreprise;
+      if ('mailCorps' in d) for (const [k, cle] of [['mailObjet', 'objet'], ['mailCorps', 'corps']]) { const t = d[k].replace(/\r\n/g, '\n').trim(); r[k] = t === MODELE_MAIL[cle] ? '' : t; }
       r.tarifs = { solo: n('t-solo', r.tarifs.solo), duo: n('t-duo', r.tarifs.duo), groupe: n('t-groupe', r.tarifs.groupe), acc: n('t-acc', r.tarifs.acc) };
       r.objectifs = { ca: n('o-ca', r.objectifs.ca) || 1, sorties: n('o-sorties', r.objectifs.sorties) || 1, avis: n('o-avis', r.objectifs.avis) || 1 };
       r.validiteBons = clamp(n('validite', 12), 1, 36); r.conservationProspects = clamp(n('conservation', 36), 6, 60);
@@ -2678,6 +2699,119 @@ function demarrer() {
   afficher();
   try { const id = sessionStorage.getItem('ds-crm-fiche'); sessionStorage.removeItem('ds-crm-fiche'); if (id && client(id)) setTimeout(() => ouvrirClient(id, 'infos'), 350); } catch (e) { /* rien */ }
   if (SITE) setTimeout(() => synchroniserSite(true), 500); // à chaque ouverture, les nouveautés du site arrivent seules
+}
+
+/* ──────────────────────────────────────────────────────────────
+   E-mail de confirmation d'une sortie.
+   Le CRM (page statique) n'envoie rien lui-même : il demande au site, qui vérifie que la personne
+   connectée est bien membre du CRM puis envoie depuis son adresse contact@. Le guide relit toujours avant.
+   ────────────────────────────────────────────────────────────── */
+const URL_MAIL = { carnassier: 'https://guidage-carnassier.com/wp-json/ds-crm/v1/message' }[ACTIVITE] || '';
+/** Une ligne dont la variable est vide disparaît (accompagnants, nuits en plus…). Le lieu n'y figure pas : le lac est tenu secret. */
+const MODELE_MAIL = {
+  objet: 'Votre séjour de pêche est confirmé, {dates}',
+  corps: `Bonjour {prenom},
+
+Votre séjour de pêche avec {guide} est confirmé.
+
+Jours de pêche : {dates}
+Pêcheurs : {pecheurs}
+Accompagnants : {accompagnants}
+Nuits en plus : {nuits}
+Montant du séjour : {montant}
+
+Les permis de pêche ne sont pas compris dans ce montant. Le point de rendez-vous vous sera communiqué par téléphone avant votre départ.
+
+Une question ? Répondez à cet e-mail ou appelez le {tel}.
+
+À bientôt,
+{guide}
+{entreprise}`
+};
+const modeleMail = () => ({ objet: S.reglages.mailObjet || MODELE_MAIL.objet, corps: S.reglages.mailCorps || MODELE_MAIL.corps });
+
+function datesSejour(date, jours) {
+  if (!date) return '';
+  const an = ' ' + date.slice(0, 4); if (!(jours > 1)) return 'le ' + dateLongue(date) + an;
+  const fin = plusJours(date, jours - 1);
+  return 'du ' + dateLongue(date) + (fin.slice(0, 4) !== date.slice(0, 4) ? an : '') + ' au ' + dateLongue(fin) + ' ' + fin.slice(0, 4);
+}
+/** Remplit le modèle avec le dossier (o : champs du dossier, éventuellement modifiés dans la fenêtre). */
+function remplirMail(o, c) {
+  const r = S.reglages; const civilite = /^(m|mr|mme|mlle|monsieur|madame)?\.?$/i.test(c.prenom || '');
+  const v = { prenom: civilite ? [c.prenom, c.nom].filter(Boolean).join(' ') : c.prenom, nom: nomC(c), guide: r.guide, entreprise: r.entreprise, tel: r.tel, dates: datesSejour(o.dateSortie, o.jours),
+    pecheurs: String(o.pecheurs || 1), accompagnants: o.accomp ? String(o.accomp) : '', nuits: o.devis?.nuits || '', montant: o.bonId ? '' : euros(o.montant) };
+  const rendre = (t) => t.split('\n').filter((l) => { const k = [...l.matchAll(/\{([a-z]+)\}/g)].map((m) => m[1]); return !k.length || k.includes('prenom') || k.some((x) => v[x] || !(x in v)); })
+    .join('\n').replace(/\{([a-z]+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/ ,/g, ',');
+  const m = modeleMail(); return { objet: rendre(m.objet).replace(/\s+/g, ' ').trim(), corps: rendre(m.corps).trim() };
+}
+
+function blocMailHTML(c, { coche = true } = {}) {
+  if (!URL_MAIL || !NUAGE) return '<p class="discret">Aucun e-mail ne part au client : prévenez-le vous-même.</p>';
+  if (!c.email) return '<p class="discret">Pas d’adresse e-mail dans la fiche : prévenez le client par téléphone.</p>';
+  return `<div class="bloc-mail">${coche ? `<label class="interrupteur"><input type="checkbox" name="mail" checked><i></i><span>Envoyer la confirmation à <b>${esc(c.email)}</b></span></label>` : `<p class="discret">Pour <b>${esc(c.email)}</b></p>`}
+    <div class="form" data-mail>
+      <div class="champ"><label for="m-objet">Objet</label><input id="m-objet" name="mailObjet" maxlength="180"></div>
+      <div class="champ"><label for="m-corps">Message, à relire avant l’envoi</label><textarea id="m-corps" name="mailCorps" rows="11" maxlength="5000"></textarea></div>
+      <button type="button" class="btn btn--verre btn--petit" data-essai style="justify-self:start"><span>${I('mail')}M’envoyer un essai</span></button></div></div>`;
+}
+/** Branche l'aperçu : il suit le formulaire tant que le guide n'a pas retouché le texte. lire() renvoie le dossier tel que saisi. */
+function brancherMail(form, c, lire) {
+  const objet = $('#m-objet', form), corps = $('#m-corps', form); if (!corps) return { actif: () => false };
+  let retouche = false; const caseMail = form.elements.mail; const actif = () => !caseMail || caseMail.checked;
+  const maj = () => {
+    if (caseMail) $('[data-mail]', form).hidden = !actif();
+    const ok = $('.fenetre-pied .btn--plein .lib', form); if (ok && caseMail) ok.textContent = actif() ? 'Confirmer et envoyer' : 'Confirmer sans e-mail';
+    if (!retouche) { const m = remplirMail(lire(), c); objet.value = m.objet; corps.value = m.corps; }
+  };
+  form.addEventListener('input', (e) => { if (e.target === objet || e.target === corps) retouche = true; else maj(); });
+  form.addEventListener('change', maj); maj();
+  $('[data-essai]', form).addEventListener('click', async (e) => {
+    const b = e.currentTarget; b.disabled = true;
+    try { const r = await envoyerMail({ objet: objet.value, message: corps.value, essai: true }); toast('Essai envoyé à ' + r.a, { sous: 'Vérifiez aussi les indésirables', ic: 'mail', duree: 6000 }); }
+    catch (x) { toast('Essai non envoyé', { sous: x.message, ic: 'alerte', duree: 8000 }); }
+    b.disabled = false;
+  });
+  return { actif, contenu: () => ({ objet: objet.value.trim(), message: corps.value.trim() }) };
+}
+
+/** Demande l'envoi au site. Contenu en texte brut : pas de requête préalable du navigateur, que l'hébergeur pourrait bloquer. */
+async function envoyerMail(d) {
+  const { data } = await sb.auth.getSession(); const jeton = data?.session?.access_token;
+  if (!jeton) throw new Error('Reconnectez-vous au CRM');
+  const stop = new AbortController(); const t = setTimeout(() => stop.abort(), 25000);
+  try {
+    const rep = await fetch(URL_MAIL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ ...d, jeton }), signal: stop.signal, credentials: 'omit' });
+    const r = await rep.json().catch(() => ({}));
+    if (!rep.ok || !r.ok) throw new Error(r.message || 'Le site a répondu ' + rep.status);
+    return r;
+  } catch (e) { throw e.name === 'AbortError' || e instanceof TypeError ? new Error('Le site ne répond pas') : e; }
+  finally { clearTimeout(t); }
+}
+/** Envoie la confirmation d'un dossier et note le résultat. En cas d'échec, la fenêtre revient avec le texte déjà relu. */
+async function envoyerConfirmation(o, c, m) {
+  const a = c.email; toast('Envoi de l’e-mail…', { ic: 'mail', duree: 2500 });
+  try {
+    await envoyerMail({ a, ...m, ref: o.id });
+    const d = S.opps.find((x) => x.id === o.id); // le carnet a pu être relu entre-temps
+    if (d) { d.mailConfirme = maintenant(); interagir(d.clientId, 'mail', 'E-mail de confirmation envoyé à ' + a + ' : « ' + m.objet + ' »', { oppId: d.id }); sauver(); rafraichir(); }
+    toast('Confirmation envoyée à ' + a, { sous: 'Une copie est partie sur la boîte du site', ic: 'mail', duree: 6000 });
+  } catch (e) {
+    toast('E-mail non envoyé', { sous: e.message, ic: 'alerte', duree: 9000 });
+    const d = S.opps.find((x) => x.id === o.id); if (d) ouvrirMailConfirmation(d, m);
+  }
+}
+/** Écrire la confirmation d'une sortie déjà confirmée. */
+function ouvrirMailConfirmation(o, texte = null) {
+  const c = client(o.clientId);
+  fenetre(`<span class="sur-titre">${esc(nomC(c))}</span><h2>Écrire la <em>confirmation</em></h2>
+    <form id="f-mail" class="form">${blocMailHTML(c, { coche: false })}
+      <div class="fenetre-pied"><button type="button" class="btn btn--verre" data-fermer><span>Annuler</span></button>${c.email && URL_MAIL && NUAGE ? `<button class="btn btn--plein"><span>${I('mail')}Envoyer</span></button>` : ''}</div></form>`,
+  { init: (f, fermer) => {
+    const form = $('#f-mail', f); const mail = brancherMail(form, c, () => o);
+    if (texte && $('#m-corps', form)) { $('#m-objet', form).value = texte.objet; $('#m-corps', form).value = texte.message; $('#m-corps', form).dispatchEvent(new Event('input', { bubbles: true })); }
+    form.addEventListener('submit', (e) => { e.preventDefault(); const m = mail.contenu?.(); if (!m || !m.objet || !m.message) return; fermer(); envoyerConfirmation(o, c, m); });
+  } });
 }
 
 /* ──────────────────────────────────────────────────────────────
@@ -2808,13 +2942,13 @@ async function dansActivite(a, fn) {
     const ici = S; try { S = etat; return fn(); } finally { S = ici; }
   };
   if (!sb) {
-    const t = localStorage.getItem(cleDe(a)); const etat = t ? normaliser(JSON.parse(t)) : etatVierge(a);
+    const t = localStorage.getItem(cleDe(a)); const etat = t ? normaliser(JSON.parse(t), a) : etatVierge(a);
     const r = appliquer(etat); localStorage.setItem(cleDe(a), JSON.stringify(etat)); return r;
   }
   for (let k = 0; k < 5; k++) {
     const { data, error } = await sb.from('carnet').select('donnees, version').eq('id', a).maybeSingle();
     if (error) throw error;
-    const etat = data ? normaliser(data.donnees) : etatVierge(a); const r = appliquer(etat);
+    const etat = data ? normaliser(data.donnees, a) : etatVierge(a); const r = appliquer(etat);
     const { data: v, error: e2 } = await sb.rpc('enregistrer_carnet', { p_activite: a, p_donnees: etat, p_version: data ? data.version : 0 });
     if (e2) throw e2;
     if (v !== -1) { try { localStorage.setItem(cleDe(a), JSON.stringify(etat)); } catch (e) { /* copie locale facultative */ } return r; }
