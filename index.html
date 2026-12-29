@@ -728,6 +728,11 @@ html[data-activite="carnassier"] .activites button[aria-pressed="true"]{backgrou
 .p-pied{padding:3% 6.5%;border-top:1px solid #e3e8e5;display:flex;justify-content:space-between;gap:4%;font-size:.78em;color:#6b7772}
 .tampon{position:absolute;top:31%;right:7%;transform:rotate(-12deg);border:3px solid #c0533e;color:#c0533e;font-weight:700;font-size:1.5em;padding:.2em .7em;border-radius:8px;opacity:.85;z-index:1}
 .filigrane{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:6em;font-weight:700;color:rgba(27,36,32,.05);transform:rotate(-28deg)}
+/* Factures : choix du produit (29/12/2026, produits par activité) */
+.f-produit{display:grid;gap:10px;padding:14px;border-radius:14px;background:rgba(243,245,241,.035);border:1px dashed var(--verre-bord)}
+.f-produit-champs{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px 84px;gap:10px;align-items:end}
+.f-produit .boutons{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+@media (max-width:560px){.f-produit-champs{grid-template-columns:repeat(3,minmax(0,1fr))}.f-produit-champs>.champ:first-child{grid-column:1/-1}}
 
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
@@ -3218,7 +3223,11 @@ Object.assign(ACTIONS, {
    - Deux façons de facturer : depuis un dossier du tunnel (la facture se PRÉPARE toute seule au passage
      en « Réalisée », le guide relit et émet), ou « Nouvelle facture » pour un client hors site (appel direct).
    - En ligne, c'est la base qui numérote et fige (supabase/003_factures.sql) : une seule suite F-AAAA-0001
-     pour l'entreprise (Silure et Carnassier), A-AAAA-0001 pour les avoirs. Rien ici ne modifie une pièce émise.
+     PAR ACTIVITÉ depuis le 29/12/2026 (supabase/004) : F-S-AAAA-0001 / A-S-… (Silure), F-C-AAAA-0001 / A-C-… (Carnassier).
+     Rien ici ne modifie une pièce émise.
+   - Identité légale commune (même EI) ; e-mail, téléphone, nom commercial, couleurs et produits propres à chaque activité.
+   - Produits et prix lus sur le site de l'activité (GET /wp-json/ds-crm/v1/tarifs ; séjours carnassier calculés par
+     le site, POST /devis), sinon avec les tarifs des Réglages du CRM.
    - Hors ligne (fichier local de test), les pièces vivent dans ce navigateur, avec un avertissement.
    - Vendeur en franchise de TVA, clients particuliers : « TVA non applicable, art. 293 B du CGI ».
    - Le PDF est dessiné par jsPDF (chargé à la demande, empreinte SRI vérifiée), aux couleurs de l'activité.
@@ -3230,22 +3239,82 @@ const LOGOS_ACT = { silure: 'data:image/webp;base64,UklGRqBPAABXRUJQVlA4WAoAAAAw
 /** Coordonnées du vendeur, communes aux deux activités (même entreprise). */
 const ENTREPRISE_DEFAUT = {
   nom: 'Jean-Christophe Conejero', statut: 'EI', micro: true, siren: '912 367 802',
-  adresse: '9 avenue Aspirant Buffer', cp: '81600', ville: 'Gaillac', tel: '06 95 93 48 32', email: '',
+  adresse: '9 avenue Aspirant Buffer', cp: '81600', ville: 'Gaillac',
   mention: '', penalites: 'En cas de retard de paiement, pénalités au taux d’intérêt légal en vigueur.', escompte: 'Escompte pour paiement anticipé : néant.'
 };
 /** Gabarit par activité (couleurs reprises des sites, comme les e-mails). */
 const GABARITS = {
-  silure: { nom: 'Guidage-silure.com', titre: 'Guide de pêche du silure', site: 'guidage-silure.com', fonce: '#1d352c', accent: '#b98a3e', designation: 'Journée de guidage pêche du silure' },
-  carnassier: { nom: 'Guidage-carnassier.com', titre: 'Séjours pêche du carnassier en Espagne', site: 'guidage-carnassier.com', fonce: '#25393d', accent: '#e2590f', designation: 'Séjour guidé pêche du carnassier' }
+  silure: { nom: 'Guidage-silure.com', titre: 'Guide de pêche du silure', site: 'guidage-silure.com', email: 'contact@guidage-silure.com', fonce: '#1d352c', accent: '#b98a3e', designation: 'Journée de guidage pêche du silure' },
+  carnassier: { nom: 'Guidage-carnassier.com', titre: 'Séjours pêche du carnassier en Espagne', site: 'guidage-carnassier.com', email: 'contact@guidage-carnassier.com', fonce: '#25393d', accent: '#e2590f', designation: 'Séjour guidé pêche du carnassier' }
 };
 const MODES_REGLEMENT = ['Carte bancaire', 'Carte bancaire (en ligne)', 'Virement', 'Chèque', 'Espèces', 'Bon cadeau'];
 const AUTO_FACTURE = { preparer: 'Préparer la facture, je relis et j’émets', emettre: 'L’émettre toute seule', rien: 'Ne rien faire' };
 
 const FACT = { liste: [], entreprise: null, charge: false, enCours: false };
+
+/* ── Produits préenregistrés et prix automatiques, par activité ──
+   Source : le site de l'activité (back-office), lu par GET …/ds-crm/v1/tarifs (prix publics, sans jeton).
+   Séjours carnassier : le site calcule lui-même (grille, dégressifs, promotions automatiques, option annulation)
+   par POST …/ds-crm/v1/devis, comme pour son formulaire. Site injoignable : tarifs des Réglages du CRM. */
+const URL_API_SITE = (typeof URL_MAIL === 'string' ? URL_MAIL : '').replace(/message$/, '');
+const TARIFS = { site: null, le: 0 };
+async function chargerTarifs(forcer = false) {
+  if (!URL_API_SITE) return null;
+  if (TARIFS.site && !forcer && Date.now() - TARIFS.le < 10 * 60000) return TARIFS.site;
+  try {
+    const r = await fetch(URL_API_SITE + 'tarifs', { credentials: 'omit', cache: 'no-store' }); const j = await r.json();
+    if (r.ok && j.ok) { TARIFS.site = j; TARIFS.le = Date.now(); }
+  } catch (e) { /* site injoignable : on garde les tarifs du CRM */ }
+  return TARIFS.site;
+}
+/** Prix à la journée : ceux du site s'il répond, sinon les Réglages du CRM. */
+function tarifsJour() {
+  const t = TARIFS.site?.tarifs; const r = S.reglages.tarifs;
+  return t ? { solo: +t.solo?.prix || r.solo, duo: +t.duo?.prix || r.duo, groupe: +t.groupe?.prix || r.groupe, acc: +t.acc?.prix || r.acc, source: 'site' } : { ...r, source: 'crm' };
+}
+function produits() {
+  const sj = TARIFS.site?.sejours; const g = reglagesFactures();
+  if (ACTIVITE === 'carnassier' && sj?.formules?.length) {
+    return [...sj.formules.map((f) => ({ id: 'sejour:' + f.id, nom: f.nom, type: 'sejour', formule: f.id, jours: +f.jours || 1 })),
+      { id: 'libre', nom: 'Autre prestation (prix libre)', type: 'libre' }];
+  }
+  return [{ id: 'journee', nom: g.designation, type: 'journee', jours: 1 },
+    { id: 'bon', nom: 'Bon cadeau, ' + g.designation.toLowerCase(), type: 'journee', jours: 1 },
+    { id: 'libre', nom: 'Autre prestation (prix libre)', type: 'libre' }];
+}
+const libJours = (j) => j + ' jour' + (j > 1 ? 's' : '');
+/** Lignes de facture pour un produit. Les séjours carnassier sont chiffrés par le site. */
+async function lignesProduit(pr, { pecheurs = 1, accomp = 0, jours = 1, annulation = false } = {}) {
+  const p = Math.max(1, Math.round(+pecheurs || 1)), a = Math.max(0, Math.round(+accomp || 0)), j = Math.max(1, Math.round(+jours || 1));
+  if (pr.type === 'libre') return [{ designation: '', detail: '', quantite: 1, pu_centimes: 0 }];
+  if (pr.type === 'sejour') {
+    const r = await fetch(URL_API_SITE + 'devis', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, credentials: 'omit',
+      body: JSON.stringify({ formule: pr.formule, pecheurs: p, accomp: a, jours: j, annulation: !!annulation }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok || !d.lignes?.length) throw new Error(d.message || 'Le site n’a pas chiffré le séjour');
+    return d.lignes.map((l) => ({ designation: String(l.libelle), detail: '', quantite: 1, pu_centimes: Math.round(+l.montant * 100) }));
+  }
+  const t = tarifsJour(); const pu = p === 1 ? t.solo : p === 2 ? t.duo : t.groupe;
+  const l = [{ designation: pr.nom, detail: (p === 1 ? '1 pêcheur' : p + ' pêcheurs à ' + eurosC(Math.round(pu * 100)) + ' par personne') + ', ' + libJours(j), quantite: p * j, pu_centimes: Math.round(pu * 100) }];
+  if (a) l.push({ designation: 'Accompagnant non pêcheur', detail: a + ' × ' + libJours(j), quantite: a * j, pu_centimes: Math.round(t.acc * 100) });
+  return l;
+}
+function produitHTML() {
+  const ps = produits(); const sj = TARIFS.site?.sejours;
+  return `<div class="f-produit"><div class="f-produit-champs">
+      <div class="champ"><label for="ff-prod">Produit</label><select id="ff-prod" name="prod">${ps.map((x) => `<option value="${esc(x.id)}">${esc(x.nom)}</option>`).join('')}</select></div>
+      <div class="champ"><label for="ff-pp">Pêcheurs</label><input id="ff-pp" name="prod-p" type="number" min="1" max="12" value="1" inputmode="numeric"></div>
+      <div class="champ"><label for="ff-pa">Accomp.</label><input id="ff-pa" name="prod-a" type="number" min="0" max="12" value="0" inputmode="numeric"></div>
+      <div class="champ"><label for="ff-pj">Jours</label><input id="ff-pj" name="prod-j" type="number" min="1" max="${MAX_JOURS}" value="${ps[0]?.jours || 1}" inputmode="numeric"></div></div>
+    ${ACTIVITE === 'carnassier' && sj?.annulation ? `<label class="interrupteur"><input type="checkbox" name="prod-annul"><i></i><span>Option annulation</span></label>` : ''}
+    <div class="boutons"><button type="button" class="btn btn--verre btn--petit" data-f-produit><span>${I('coche')}Remplir les lignes et le prix</span></button>
+      <small class="discret">${TARIFS.site ? 'Prix du site ' + esc(reglagesFactures().site) : 'Site injoignable : tarifs des Réglages du CRM'}</small></div></div>`;
+}
 const centimes = (e) => Math.round((+String(e).replace(',', '.') || 0) * 100);
 const eurosC = (c) => (c / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '\u00a0€';
 const totalLignes = (l) => l.reduce((s, x) => s + Math.round((+x.quantite || 0) * (+x.pu_centimes || 0)), 0);
-const reglagesFactures = () => ({ auto: 'preparer', ...GABARITS[ACTIVITE], ...(S.reglages.factures || {}) });
+const reglagesFactures = () => ({ auto: 'preparer', tel: S.reglages.tel || '', ...GABARITS[ACTIVITE], ...(S.reglages.factures || {}) });
+const LETTRE = { silure: 'S', carnassier: 'C' };
 const entreprise = () => ({ ...ENTREPRISE_DEFAUT, ...(FACT.entreprise || {}) });
 const vendeurManque = (v = entreprise()) => [...[['nom', 'nom'], ['siren', 'SIREN'], ['adresse', 'adresse'], ['ville', 'ville']].filter(([k]) => !String(v[k] || '').trim()).map(([, l]) => l),
   ...(v.micro ? [] : ['la franchise de TVA (les factures avec TVA ne sont pas prévues)'])];
@@ -3284,9 +3353,9 @@ async function emettrePiece(piece) {
     if (error) throw new Error(error.message);
     FACT.liste.push(data); return data;
   }
-  const an = new Date().getFullYear(); const rang = FACT.liste.filter((f) => f.serie === piece.serie && f.annee === an).length + 1;
-  const numero = piece.serie + '-' + an + '-' + String(rang).padStart(4, '0');
-  const orig = piece.cite ? FACT.liste.find((f) => f.numero === piece.cite) : null;
+  const an = new Date().getFullYear(); const rang = FACT.liste.filter((f) => f.serie === piece.serie && f.activite === ACTIVITE && f.annee === an).length + 1;
+  const numero = piece.serie + '-' + LETTRE[ACTIVITE] + '-' + an + '-' + String(rang).padStart(4, '0');
+  const orig = piece.cite ? FACT.liste.find((f) => f.numero === piece.cite && f.activite === ACTIVITE) : null;
   if (piece.serie === 'A' && (!orig || FACT.liste.some((f) => f.cite === orig.numero))) throw new Error('Cette facture a déjà un avoir');
   const tot = piece.serie === 'A' ? -Math.abs(orig.total_centimes) : totalLignes(piece.donnees.lignes);
   const f = { numero, serie: piece.serie, annee: an, rang, activite: ACTIVITE, emise_le: new Date().toISOString(), date_piece: AUJ(), total_centimes: tot,
@@ -3332,7 +3401,7 @@ function pieceDe(b, serie = 'F', cite = null) {
     serie, cite, client_id: b.clientId || null, dossier_id: b.dossierId || null,
     donnees: {
       activite: ACTIVITE, gabarit: { nom: g.nom, titre: g.titre, site: g.site, fonce: g.fonce, accent: g.accent },
-      vendeur: { nom: v.nom.trim(), statut: v.statut, micro: !!v.micro, siren: v.siren.trim(), adresse: v.adresse.trim(), cp: v.cp.trim(), ville: v.ville.trim(), tel: v.tel.trim(), email: v.email.trim(), mention: v.mention.trim() },
+      vendeur: { nom: v.nom.trim(), statut: v.statut, micro: !!v.micro, siren: v.siren.trim(), adresse: v.adresse.trim(), cp: v.cp.trim(), ville: v.ville.trim(), tel: String(g.tel || '').trim(), email: String(g.email || '').trim(), mention: v.mention.trim() },
       client: { nom: b.client.nom.trim(), adresse: b.client.adresse.trim(), cp: b.client.cp.trim(), ville: b.client.ville.trim() },
       date_prestation: b.datePrestation, nature: 'Prestation de services',
       lignes: b.lignes.map((l) => ({ designation: String(l.designation).trim(), detail: String(l.detail || '').trim(), quantite: +l.quantite, pu_centimes: Math.round(+l.pu_centimes) })),
@@ -3481,7 +3550,11 @@ function ligneFactureHTML(l, i) {
     <div class="champ f-detail"><label for="fl-x${i}">Précision <small>(facultatif)</small></label><input id="fl-x${i}" name="detail" value="${esc(l.detail || '')}" maxlength="200"></div></div>`;
 }
 /** b : brouillon (dossier ou facture libre). libre : saisie du client. */
-function ouvrirFacture(b, { libre = false } = {}) {
+async function ouvrirFacture(b, opts = {}) {
+  if (!TARIFS.site) await Promise.race([chargerTarifs(), new Promise((ok) => setTimeout(ok, 2500))]);
+  ouvrirFactureSuite(b, opts);
+}
+function ouvrirFactureSuite(b, { libre = false } = {}) {
   const manque = vendeurManque();
   const r = b.reglement || { mode: '', le: AUJ(), montant_centimes: 0 };
   fenetre(`<span class="sur-titre">${libre ? 'Client hors site' : esc(b.client.nom)}</span><h2>${libre ? 'Nouvelle <em>facture</em>' : 'Relire et <em>émettre</em>'}</h2>
@@ -3492,6 +3565,7 @@ function ouvrirFacture(b, { libre = false } = {}) {
         <div class="champ"><label for="ff-tel">Téléphone <small>(nouveau client)</small></label><input id="ff-tel" name="c-tel" type="tel" maxlength="30"></div></div>` : ''}
       <div class="form-3"><div class="champ"><label for="ff-adr">Adresse du client</label><input id="ff-adr" name="c-adresse" value="${esc(b.client.adresse)}" maxlength="160"></div><div class="champ"><label for="ff-cp">Code postal</label><input id="ff-cp" name="c-cp" value="${esc(b.client.cp)}" maxlength="12"></div><div class="champ"><label for="ff-ville">Ville</label><input id="ff-ville" name="c-ville" value="${esc(b.client.ville)}" maxlength="80"></div></div>
       <div class="champ"><label for="ff-date">Date de la prestation</label><input id="ff-date" name="date" type="date" value="${esc(b.datePrestation)}" required></div>
+      ${produitHTML()}
       <div class="f-lignes">${b.lignes.map(ligneFactureHTML).join('')}</div>
       <button type="button" class="btn btn--verre btn--petit" data-f-ajout style="justify-self:start"><span>${I('plus')}Ajouter une ligne</span></button>
       <div class="form-3"><div class="champ"><label for="ff-mode">Réglé par</label><select id="ff-mode" name="r-mode"><option value="">Pas encore réglé</option>${MODES_REGLEMENT.map((m) => `<option${m === r.mode ? ' selected' : ''}>${m}</option>`).join('')}</select></div>
@@ -3519,7 +3593,24 @@ function ouvrirFacture(b, { libre = false } = {}) {
       apercu();
     });
     form.addEventListener('change', apercu);
+    const remplir = async () => {
+      const fd = donnees(form); const pr = produits().find((x) => x.id === fd.prod); if (!pr) return;
+      const bt = $('[data-f-produit]', form); bt.disabled = true;
+      try {
+        lire(); b.lignes = await lignesProduit(pr, { pecheurs: fd['prod-p'], accomp: fd['prod-a'], jours: fd['prod-j'], annulation: !!fd['prod-annul'] });
+        $('.f-lignes', form).innerHTML = b.lignes.map(ligneFactureHTML).join('');
+        if ($('#ff-mode', form).value && !form.dataset.mtTouche) $('#ff-rmt', form).value = (totalLignes(b.lignes) / 100).toFixed(2);
+        apercu();
+      } catch (err) { toast('Prix non calculé', { sous: err.message, ic: 'alerte', duree: 7000 }); }
+      finally { bt.disabled = false; }
+    };
+    form.addEventListener('change', (e) => {
+      if (!String(e.target.name).startsWith('prod')) return;
+      if (e.target.name === 'prod') { const pr = produits().find((x) => x.id === e.target.value); if (pr?.jours) $('#ff-pj', form).value = pr.jours; }
+      remplir(); // le prix suit le produit, les pêcheurs et les jours
+    });
     form.addEventListener('click', (e) => {
+      if (e.target.closest('[data-f-produit]')) { remplir(); return; }
       const rt = e.target.closest('[data-f-retire]'); if (rt) { lire(); if (b.lignes.length > 1) { b.lignes.splice(+rt.dataset.fRetire, 1); $('.f-lignes', form).innerHTML = b.lignes.map(ligneFactureHTML).join(''); apercu(); } return; }
       if (e.target.closest('[data-f-ajout]')) { lire(); b.lignes.push({ designation: '', detail: '', quantite: 1, pu_centimes: 0 }); $('.f-lignes', form).innerHTML = b.lignes.map(ligneFactureHTML).join(''); $$('.f-ligne:last-child input', form)[0]?.focus(); apercu(); return; }
       if (e.target.closest('[data-f-garder]')) { lire(); const o = opp(b.dossierId); if (o) modifier('Brouillon de facture gardé', () => { o.factureBrouillon = JSON.parse(JSON.stringify(b)); }, { ic: 'note' }); fermer(); }
@@ -3537,6 +3628,7 @@ function ouvrirFacture(b, { libre = false } = {}) {
       fermer(); await emettreBrouillon(null, { b, libre });
     });
     apercu();
+    if (libre) remplir();
   } });
 }
 /** Émet le brouillon d'un dossier (ou une facture libre). */
@@ -3600,32 +3692,33 @@ function vFactures() {
   if (!FACT.charge) chargerFactures();
   const v = entreprise(); const g = reglagesFactures(); const manque = vendeurManque(v);
   const l = [...FACT.liste].filter((f) => fFact.act === 'toutes' || f.activite === ACTIVITE).filter((f) => !fFact.q || (f.numero + ' ' + f.donnees.client.nom).toLowerCase().includes(fFact.q.toLowerCase())).reverse();
-  const an = String(new Date().getFullYear()); const deLan = FACT.liste.filter((f) => String(f.date_piece).startsWith(an));
+  const an = String(new Date().getFullYear()); const deLan = FACT.liste.filter((f) => f.activite === ACTIVITE && String(f.date_piece).startsWith(an));
   const caAn = deLan.reduce((s, f) => s + f.total_centimes, 0);
   const prets = S.opps.filter((o) => o.factureBrouillon && !factureActive(o.id));
   const champ = (lib, nom, val, ex = '') => `<div class="champ"><label for="fe-${nom}">${lib}</label><input id="fe-${nom}" name="${nom}" value="${esc(val)}" ${ex}></div>`;
   return `<div class="grille-factures">
-    <div class="carte" style="grid-column:1/-1"><div class="carte-tete"><h2>Factures et avoirs</h2><span class="discret">Une seule suite pour Silure et Carnassier</span>
+    <div class="carte" style="grid-column:1/-1"><div class="carte-tete"><h2>Factures et avoirs</h2><span class="discret">Suite ${esc(LETTRE[ACTIVITE])} : ${esc(ACTIVITES[ACTIVITE].nom)}</span>
       <button type="button" class="btn btn--plein btn--petit" data-act="f-libre" style="margin-left:auto"><span>${I('plus')}Nouvelle facture (client hors site)</span></button></div>
       ${manque.length ? `<p class="alerte-mail">${I('alerte')}<span>Aucune facture ne peut partir tant que les coordonnées de l’entreprise sont incomplètes : il manque ${esc(manque.join(', '))}.</span></p>` : ''}
       ${!NUAGE ? `<p class="alerte-mail">${I('alerte')}<span>Mode local : les numéros sont des essais, rangés dans ce navigateur. Les vraies factures se font dans le CRM en ligne.</span></p>` : ''}
       <div class="f-kpis"><div class="carte carte--plate kpi"><small>Facturé en ${an}</small><b>${esc(eurosC(caAn))}</b><span>${pluriel(deLan.filter((f) => f.serie === 'F').length, 'facture')}, ${pluriel(deLan.filter((f) => f.serie === 'A').length, 'avoir')}</span></div>
         <div class="carte carte--plate kpi"><small>À relire</small><b>${prets.length}</b><span>préparées depuis le tunnel</span></div>
-        <div class="carte carte--plate kpi"><small>Prochain numéro</small><b>F-${an}-${String(FACT.liste.filter((f) => f.serie === 'F' && String(f.annee) === an).length + 1).padStart(4, '0')}</b><span>donné à l’émission</span></div></div>
+        <div class="carte carte--plate kpi"><small>Prochain numéro</small><b>F-${LETTRE[ACTIVITE]}-${an}-${String(FACT.liste.filter((f) => f.serie === 'F' && f.activite === ACTIVITE && String(f.annee) === an).length + 1).padStart(4, '0')}</b><span>donné à l’émission</span></div></div>
       ${prets.length ? `<div class="liste" style="margin-bottom:16px">${prets.slice(0, 6).map((o) => `<div class="ligne"><span class="txt"><b>${esc(nomC(client(o.clientId)))} · ${esc(eurosC(totalLignes(o.factureBrouillon.lignes)))}</b><small>Préparée ${esc(relatif(o.factureBrouillon.prepareLe))} · prestation du ${esc(dateFr(o.factureBrouillon.datePrestation))}</small></span><button type="button" class="btn btn--ambre btn--petit" data-act="facturer" data-id="${o.id}"><span>Relire et émettre</span></button></div>`).join('')}${prets.length > 6 ? `<p class="discret">et ${prets.length - 6} autres</p>` : ''}</div>` : ''}
       <div class="outils"><input class="saisie" id="rech-factures" style="max-width:320px" placeholder="Numéro ou client…" value="${esc(fFact.q)}" aria-label="Chercher une facture"><div class="filtres" style="margin:0">${[['ici', ACTIVITES[ACTIVITE].nom], ['toutes', 'Toutes']].map(([k, lib]) => `<button type="button" class="filtre" aria-pressed="${fFact.act === k}" data-act="f-filtre" data-v="${k}">${lib}</button>`).join('')}</div></div>
       <div class="liste" id="liste-factures">${!FACT.charge ? vide('Chargement…', 'horloge') : l.map((f) => { const ann = FACT.liste.find((a) => a.cite === f.numero); return `<button type="button" class="ligne" data-act="f-voir" data-v="${esc(f.numero)}" style="text-align:left;width:100%"><span class="txt"><b>${esc(f.numero)} · ${esc(f.donnees.client.nom)}</b><small>${esc(dateFr(f.date_piece))}${fFact.act === 'toutes' ? ' · ' + ACTIVITES[f.activite].nom : ''}${f.cite ? ' · annule ' + esc(f.cite) : ''}${ann ? ' · annulée par ' + esc(ann.numero) : ''}</small></span><span class="fin"><b>${esc(eurosC(f.total_centimes))}</b></span></button>`; }).join('') || vide('Aucune facture pour l’instant. Elles se préparent toutes seules quand une sortie passe en « Réalisée ».', 'facture')}</div></div>
-    <form class="carte" id="form-entreprise"><h2>Coordonnées de l’entreprise</h2><p>Communes aux deux activités. Obligatoires sur chaque facture.</p><div class="form" style="margin-top:12px">
+    <form class="carte" id="form-entreprise"><h2>Coordonnées de l’entreprise</h2><p>Identité légale, commune aux deux activités (même entreprise). E-mail et téléphone : dans le gabarit de chaque activité.</p><div class="form" style="margin-top:12px">
       ${champ('Nom et prénom de l’entrepreneur', 'nom', v.nom, 'maxlength="100" required')}
       <div class="form-2">${champ('SIREN', 'siren', v.siren, 'maxlength="14" inputmode="numeric" required')}<div class="champ"><label for="fe-statut">Statut</label><select id="fe-statut" name="statut"><option value="EI">Entrepreneur individuel (EI)</option></select></div></div>
       ${champ('Adresse', 'adresse', v.adresse, 'maxlength="160" required')}
       <div class="form-2">${champ('Code postal', 'cp', v.cp, 'maxlength="12"')}${champ('Ville', 'ville', v.ville, 'maxlength="80" required')}</div>
-      <div class="form-2">${champ('Téléphone', 'tel', v.tel, 'type="tel" maxlength="30"')}${champ('E-mail', 'email', v.email, 'type="email" maxlength="160"')}</div>
       <label class="interrupteur"><input type="checkbox" name="micro"${v.micro ? ' checked' : ''}><i></i><span>Micro-entreprise, franchise de TVA (art. 293 B du CGI)</span></label>
       ${champ('Pénalités de retard', 'penalites', v.penalites, 'maxlength="240"')}
       ${champ('Mention complémentaire <small>(facultatif, ex. : dispense d’immatriculation)</small>', 'mention', v.mention, 'maxlength="240"')}
       <div class="boutons"><button class="btn btn--plein"><span>${I('coche')}Enregistrer</span></button></div></div></form>
-    <form class="carte" id="form-gabarit"><h2>Gabarit ${esc(ACTIVITES[ACTIVITE].nom)}</h2><p>Couleurs et textes de la facture de cette activité.</p><div class="form" style="margin-top:12px">
+    <form class="carte" id="form-gabarit"><h2>Gabarit ${esc(ACTIVITES[ACTIVITE].nom)}</h2><p>Coordonnées, couleurs et textes des factures ${esc(ACTIVITES[ACTIVITE].nom)}.</p><div class="form" style="margin-top:12px">
+      <div class="form-2">${champ('E-mail sur la facture', 'f-email', g.email, 'type="email" maxlength="160"')}${champ('Téléphone', 'f-tel', g.tel, 'type="tel" maxlength="30"')}</div>
+      ${champ('Nom commercial', 'f-nom', g.nom, 'maxlength="80" required')}
       <div class="form-2"><div class="champ"><label for="fg-fonce">Bandeau</label><input id="fg-fonce" name="fonce" type="color" value="${esc(g.fonce)}"></div><div class="champ"><label for="fg-accent">Accent</label><input id="fg-accent" name="accent" type="color" value="${esc(g.accent)}"></div></div>
       ${champ('Désignation proposée', 'designation', g.designation, 'maxlength="120"')}
       ${champ('Mot pour le client proposé', 'merci', g.merci || '', 'maxlength="160" placeholder="Merci pour cette belle journée sur l’eau !"')}
@@ -3638,7 +3731,7 @@ function vFactures() {
 /* ── Branchements (actions, formulaires, recherche) ── */
 Object.assign(ACTIONS, {
   facturer: (el) => { const o = opp(el.dataset.id); if (!o) return; const f = factureActive(o.id); if (f) return voirPiece(f.numero); ouvrirFacture(JSON.parse(JSON.stringify(o.factureBrouillon || brouillonDossier(o)))); },
-  'f-libre': () => { const g = reglagesFactures(); ouvrirFacture({ clientId: null, dossierId: null, datePrestation: AUJ(), lignes: [{ designation: g.designation, detail: '', quantite: 1, pu_centimes: Math.round(S.reglages.tarifs.solo * 100) }], note: '', client: { nom: '', adresse: '', cp: '', ville: '' }, reglement: null }, { libre: true }); },
+  'f-libre': () => { const g = reglagesFactures(); ouvrirFacture({ clientId: null, dossierId: null, datePrestation: AUJ(), lignes: [{ designation: g.designation, detail: '', quantite: 1, pu_centimes: 0 }], note: '', client: { nom: '', adresse: '', cp: '', ville: '' }, reglement: null }, { libre: true }); },
   'f-voir': (el) => voirPiece(el.dataset.v),
   'f-pdf': (el) => telechargerPDF(el.dataset.v),
   'f-envoyer': (el) => envoyerPDF(el.dataset.v),
@@ -3650,13 +3743,13 @@ document.addEventListener('submit', async (e) => {
   const f = e.target;
   if (f.id === 'form-entreprise') {
     e.preventDefault(); const d = donnees(f);
-    const n = { ...entreprise(), nom: d.nom.trim(), siren: d.siren.replace(/\D/g, '').replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3'), statut: 'EI', adresse: d.adresse.trim(), cp: d.cp.trim(), ville: d.ville.trim(), tel: d.tel.trim(), email: d.email.trim(), micro: !!d.micro, penalites: d.penalites.trim(), mention: d.mention.trim() };
+    const n = { ...entreprise(), nom: d.nom.trim(), siren: d.siren.replace(/\D/g, '').replace(/^(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3'), statut: 'EI', adresse: d.adresse.trim(), cp: d.cp.trim(), ville: d.ville.trim(), micro: !!d.micro, penalites: d.penalites.trim(), mention: d.mention.trim() };
     if (n.siren.replace(/\D/g, '').length !== 9) return toast('Le SIREN compte 9 chiffres', { ic: 'alerte' });
     try { await enregistrerEntreprise(n); toast('Coordonnées enregistrées', { sous: 'Pour les deux activités', ic: 'reglages' }); rafraichir(); } catch (err) { toast('Non enregistré', { sous: err.message, ic: 'alerte' }); }
   }
   if (f.id === 'form-gabarit') {
     e.preventDefault(); const d = donnees(f);
-    modifier('Gabarit enregistré', () => { S.reglages.factures = { ...(S.reglages.factures || {}), fonce: d.fonce, accent: d.accent, designation: d.designation.trim() || GABARITS[ACTIVITE].designation, merci: d.merci.trim(), auto: AUTO_FACTURE[d.auto] ? d.auto : 'preparer' }; }, { ic: 'reglages' });
+    modifier('Gabarit enregistré', () => { S.reglages.factures = { ...(S.reglages.factures || {}), email: d['f-email'].trim(), tel: d['f-tel'].trim(), nom: d['f-nom'].trim() || GABARITS[ACTIVITE].nom, fonce: d.fonce, accent: d.accent, designation: d.designation.trim() || GABARITS[ACTIVITE].designation, merci: d.merci.trim(), auto: AUTO_FACTURE[d.auto] ? d.auto : 'preparer' }; }, { ic: 'reglages' });
   }
 });
 document.addEventListener('input', (e) => {
