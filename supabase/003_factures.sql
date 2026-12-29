@@ -125,3 +125,8 @@ begin
 end $$;
 revoke all on function public.enregistrer_entreprise(jsonb) from public, anon;
 grant execute on function public.enregistrer_entreprise(jsonb) to authenticated;
+
+-- 6. Droits sur les tables (ce projet ne les donne pas par défaut, comme en 001) : lecture seule pour les membres connectés,
+--    toute écriture passe par emettre_piece / enregistrer_entreprise.
+revoke all on public.factures, public.entreprise, public.compteurs_factures from anon, authenticated;
+grant select on public.factures, public.entreprise to authenticated;
