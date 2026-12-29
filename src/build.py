@@ -9,6 +9,7 @@ js = '\n'.join(p.read_text() for p in sorted((ici / 'js').glob('*.js')))
 icones = dict(re.findall(r"^\s+'?([a-z-]+)'?: '(<.*?)',?$", (ici / 'js' / '01-base.js').read_text(), re.M))
 html = re.sub(r'__I_([a-z]+)__', lambda m: f'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">{icones[m.group(1)]}</svg>', html)
 js = js.replace('__SILURE__', b64('silure.webp', 'image/webp'))
+js = js.replace('__LOGO_CARNASSIER__', b64('logo-carnassier.webp', 'image/webp')).replace("'__LOGO__'", repr(b64('logo.webp', 'image/webp')))
 conf_f = ici.parent / 'config.json'
 conf = json.loads(conf_f.read_text()) if conf_f.exists() else {}
 nuage = ''

@@ -665,3 +665,48 @@ html[data-activite="carnassier"] .activites button[aria-pressed="true"]{backgrou
 .toast-actions button{margin:0;padding:4px 0}
 @media (max-width:1100px){.editeur-mail{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:640px){.segments-mail{width:100%}.segments-mail button{flex:1;padding:9px 6px;font-size:.76rem}}
+
+/* ── Factures (29/12/2026) ── */
+.grille-factures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+@media (max-width:900px){.grille-factures{grid-template-columns:minmax(0,1fr)}}
+.f-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:6px 0 18px}
+@media (max-width:640px){.f-kpis{grid-template-columns:minmax(0,1fr)}}
+.f-kpis .kpi b{font-size:1.25rem}
+.f-lignes{display:grid;gap:12px}
+.f-ligne{display:grid;grid-template-columns:minmax(0,1fr) 72px 110px 46px;gap:10px;align-items:end;padding:12px;border-radius:14px;background:rgba(243,245,241,.035);border:1px solid var(--verre-bord)}
+.f-ligne .f-detail{grid-column:1/-1}
+.f-ligne .btn--icone{width:46px;height:46px}
+@media (max-width:560px){.f-ligne{grid-template-columns:72px minmax(0,1fr) 46px}.f-ligne>.champ:first-child{grid-column:1/-1}}
+.f-apercu summary{cursor:pointer;font-size:.8rem;color:var(--halo);margin-bottom:10px}
+.f-apercu--mini{margin-top:8px}
+.f-apercu--mini .papier{font-size:7px}
+/* Le papier : blanc, imprimable, même dessin que le PDF */
+.papier{background:#fff;color:#1b2420;border-radius:6px;box-shadow:0 30px 80px -30px rgba(0,0,0,.8);aspect-ratio:210/297;width:100%;max-width:720px;margin:0 auto;display:flex;flex-direction:column;font-size:clamp(7px,1.4vw,11.5px);line-height:1.45;overflow:hidden;position:relative;font-weight:400}
+.p-bande{background:var(--f-fonce);color:#fff;padding:5.5% 6.5% 4.5%;display:flex;justify-content:space-between;gap:4%;align-items:center;position:relative}
+.p-bande::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:12px;background:#fff;clip-path:polygon(0 100%,0 40%,15% 10%,32% 0,48% 30%,64% 70%,82% 50%,100% 20%,100% 100%)}
+.p-marque{display:flex;gap:4%;align-items:center;flex:1;min-width:0}
+.p-marque img{width:20%;max-width:90px;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:50%;padding:2%}
+.p-marque b{font-size:1.5em;font-weight:700;letter-spacing:-.02em;display:block}
+.p-marque small{opacity:.75;font-size:.85em;display:block}
+.p-titre{text-align:right}.p-titre h3{font-size:2.2em;letter-spacing:-.03em;font-weight:700;color:#fff}.p-titre span{display:block;opacity:.85}
+.p-corps{padding:4.5% 6.5% 0;flex:1;display:flex;flex-direction:column;gap:3.5%}
+.p-parties{display:grid;grid-template-columns:1.2fr 1fr;gap:6%}
+.p-parties h4{font-size:.78em;font-weight:600;color:var(--f-accent);margin:0 0 .4em;letter-spacing:.06em}
+.p-dates{display:grid;grid-template-columns:repeat(3,1fr);gap:2%;background:color-mix(in srgb,var(--f-fonce) 8%,#fff);border-radius:6px;padding:2.2% 3%}
+.p-dates small{display:block;color:#5b6862;font-size:.8em}.p-dates b{font-weight:600}
+.p-lignes{width:100%;border-collapse:collapse}
+.p-lignes th{font-size:.8em;font-weight:600;color:#5b6862;text-align:left;padding:.6em .4em;border-bottom:2px solid var(--f-fonce)}
+.p-lignes td{padding:.8em .4em;border-bottom:1px solid #e3e8e5;vertical-align:top}
+.p-lignes .n{text-align:right;white-space:nowrap}
+.p-lignes td small{display:block;color:#6b7772;font-size:.85em}
+.p-totaux{margin-left:auto;width:52%;display:grid;gap:.35em}
+.p-totaux div{display:flex;justify-content:space-between;gap:1em}
+.p-totaux .gros{background:var(--f-fonce);color:#fff;border-radius:6px;padding:.7em 1em;font-weight:600;font-size:1.12em}
+.p-totaux .regle{color:var(--f-accent);font-weight:600}
+.p-note{color:var(--f-accent);font-weight:600}
+.p-cite{font-weight:500}
+.p-mentions{font-size:.82em;color:#4b5752;display:grid;gap:.35em;margin-top:auto;padding-bottom:3%}
+.p-mentions b{color:#1b2420;font-weight:600}
+.p-pied{padding:3% 6.5%;border-top:1px solid #e3e8e5;display:flex;justify-content:space-between;gap:4%;font-size:.78em;color:#6b7772}
+.tampon{position:absolute;top:31%;right:7%;transform:rotate(-12deg);border:3px solid #c0533e;color:#c0533e;font-weight:700;font-size:1.5em;padding:.2em .7em;border-radius:8px;opacity:.85;z-index:1}
+.filigrane{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:6em;font-weight:700;color:rgba(27,36,32,.05);transform:rotate(-28deg)}
