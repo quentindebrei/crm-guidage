@@ -89,7 +89,8 @@ const ICONES = {
   crayon: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   annuler: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   ancre: '<circle cx="12" cy="5" r="2"/><path d="M12 7v14M8 11h8M4.5 13.5a7.5 7.5 0 0 0 15 0"/>',
-  fanion: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>'
+  fanion: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  facture: '<path d="M6.5 3h8l4 4v14h-12z"/><path d="M14.5 3v4h4M9.5 12h6M9.5 16h6"/>'
 };
 const I = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n] || ''}</svg>`;
 
